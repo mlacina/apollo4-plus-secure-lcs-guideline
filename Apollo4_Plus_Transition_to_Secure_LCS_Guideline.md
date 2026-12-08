@@ -1,8 +1,34 @@
-# Apollo4 Plus — Transition to Secure LCS Guideline
+# Apollo4 Plus Secure LCS
+
+**Transition to Secure LCS Guideline**
+
+*A step-by-step guide to configuring and enabling of Secure LCS in Apollo4 Plus*
 
 **Author:** Mariusz Łacina  
-**Document version:** 1.6  
-**Date:** November 6, 2026
+**Document version:** 1.7  
+**Date:** December 8, 2026
+
+## Disclaimer and Responsibility
+
+This document is an independent technical guide prepared to assist engineers in implementing secure provisioning and secure boot functionality on Ambiq Apollo4 Plus devices.
+
+The author has made every reasonable effort to ensure the accuracy of the information and to provide a practical, functional solution based on available documentation, engineering experience, and laboratory testing. Nevertheless, the procedures and examples are provided **"as is", without any warranty, express or implied**, regarding their correctness, completeness, suitability, or reliability.
+
+**The user is solely responsible for evaluating, validating, and ensuring the correct operation, security, safety, and regulatory compliance of their own product.** This includes verifying the suitability of the described procedures, protecting cryptographic assets, and assessing the consequences of irreversible security configuration and provisioning operations.
+
+The author assumes no responsibility for device failures, loss of data, security vulnerabilities, or other consequences arising from the use or implementation of the information provided in this document.
+
+Users are strongly encouraged to consult the latest official Ambiq documentation and perform independent validation before applying these procedures to production devices.
+
+## Official Support Status
+
+Secure LCS is currently listed as an unsupported feature for Apollo4 Plus in the Ambiq Apollo4 Family Feature Support Restrictions Guide (FR-A4-4p0, Revision 4.0, SECURITY-01).
+
+This guideline describes an independently developed and experimentally validated procedure. Successful laboratory validation does not imply official feature support by Ambiq.
+
+## Note on command formatting
+
+Due to PDF page width limitations, some long commands may be displayed across multiple lines. Unless explicitly indicated otherwise, each command must be entered as a single logical line. Preserve the original syntax, arguments, and file paths when copying commands into the terminal or J-Link Commander script.
 
 ## Table of Contents
 
@@ -36,6 +62,9 @@
   - [6.2. Generate the OEM Root of Trust (HBK1)](#62-generate-the-oem-root-of-trust-hbk1)
   - [6.3. Generate the OEM Key Request](#63-generate-the-oem-key-request)
   - [6.4. Generate the OEM Security Configuration Asset](#64-generate-the-oem-security-configuration-asset)
+    - [6.4.1. Configure Boot Override](#641-configure-boot-override)
+    - [6.4.2. Configure the Wired Update Interface](#642-configure-the-wired-update-interface)
+    - [6.4.3. Generate the OEM Security Configuration Asset Package](#643-generate-the-oem-security-configuration-asset-package)
   - [6.5. Generate Encrypted OEM Asset Packages](#65-generate-encrypted-oem-asset-packages)
   - [6.6. Generate the OEM Provisioning Data Blob](#66-generate-the-oem-provisioning-data-blob)
   - [6.7. Provisioning Assets Summary](#67-provisioning-assets-summary)
@@ -55,21 +84,21 @@
   - [8.4. Generate the Secure OTA Package](#84-generate-the-secure-ota-package)
   - [8.5. Verify the Generated Package](#85-verify-the-generated-package)
   - [8.6. Secure OTA Package Placement](#86-secure-ota-package-placement)
-  - [8.7. Secure OTA Package Summary](#87-secure-ota-package-summary)
 - [9. INFO0 and Secure Boot Metadata Generation](#9-info0-and-secure-boot-metadata-generation)
   - [9.1. Generate the INFO0 Configuration Image](#91-generate-the-info0-configuration-image)
   - [9.2. Generate the Certificate Chain Pointer Table](#92-generate-the-certificate-chain-pointer-table)
   - [9.3. Generate the OTA Descriptor](#93-generate-the-ota-descriptor)
 - [10. OEM Provisioning and Transition to Secure LCS](#10-oem-provisioning-and-transition-to-secure-lcs)
   - [10.1. Single-Pass J-Link Provisioning Script](#101-single-pass-j-link-provisioning-script)
-  - [10.2. Execute OEM Provisioning](#102-execute-oem-provisioning)
-  - [10.3. Verify Secure LCS and Secure Boot Configuration Using UART](#103-verify-secure-lcs-and-secure-boot-configuration-using-uart)
-    - [10.3.1.  Connect the UART Interface](#1031-connect-the-uart-interface)
-    - [10.3.2.  Prepare the UART Communication](#1032-prepare-the-uart-communication)
-    - [10.3.3.  Enter Boot Override Mode](#1033-enter-boot-override-mode)
-    - [10.3.4.  Execute HELLO and STATUS Commands](#1034-execute-hello-and-status-commands)
-    - [10.3.5.  Verify the Reported Security Configuration](#1035-verify-the-reported-security-configuration)
-    - [10.3.6.  Retrieve and Record the Device SOC-ID](#1036-retrieve-and-record-the-device-soc-id)
+  - [10.2. Register Readback and Verification](#102-register-readback-and-verification)
+  - [10.3. Execute OEM Provisioning](#103-execute-oem-provisioning)
+  - [10.4. Verify Secure LCS and Secure Boot Configuration Using UART](#104-verify-secure-lcs-and-secure-boot-configuration-using-uart)
+    - [10.4.1. Connect the UART Interface](#1041-connect-the-uart-interface)
+    - [10.4.2. Prepare the UART Communication](#1042-prepare-the-uart-communication)
+    - [10.4.3. Enter Boot Override Mode](#1043-enter-boot-override-mode)
+    - [10.4.4. Execute HELLO and STATUS Commands](#1044-execute-hello-and-status-commands)
+    - [10.4.5. Verify the Reported Security Configuration](#1045-verify-the-reported-security-configuration)
+    - [10.4.6. Retrieve and Record the Device SOC-ID](#1046-retrieve-and-record-the-device-soc-id)
 - [11. Secure Debug Certificate Generation and Installation](#11-secure-debug-certificate-generation-and-installation)
   - [11.1. Secure Debug Certificate Structure](#111-secure-debug-certificate-structure)
   - [11.2. Prepare the Certificate Generation Environment](#112-prepare-the-certificate-generation-environment)
@@ -77,36 +106,37 @@
   - [11.4. Generate the OEM Debug Enabler Certificate](#114-generate-the-oem-debug-enabler-certificate)
   - [11.5. Generate the Device-Specific OEM Debug Developer Certificate](#115-generate-the-device-specific-oem-debug-developer-certificate)
   - [11.6. Secure Debug Certificate Installation Through UART](#116-secure-debug-certificate-installation-through-uart)
-    - [11.6.1.  Create the Secure Debug Wired Download Configuration](#1161-create-the-secure-debug-wired-download-configuration)
-    - [11.6.2.  Generate the Secure Debug Wired Package](#1162-generate-the-secure-debug-wired-package)
-    - [11.6.3.  Install the Certificate Using Boot Override UART](#1163-install-the-certificate-using-boot-override-uart)
-    - [11.6.4.  Activate the Secure Debug Certificate](#1164-activate-the-secure-debug-certificate)
-    - [11.6.5.  Verify Debug Access](#1165-verify-debug-access)
-    - [11.6.6.  Removing the Secure Debug Certificate Using J-Link](#1166-removing-the-secure-debug-certificate-using-j-link)
-
-
-
-## Disclaimer and Responsibility
-
-This document is an independent technical guide prepared to assist engineers in implementing secure provisioning and secure boot functionality on Ambiq Apollo4 Plus devices.
-
-The author has made every reasonable effort to ensure the accuracy of the information and to provide a practical, functional solution based on available documentation, engineering experience, and laboratory testing. Nevertheless, the procedures and examples are provided "as is", without any warranty, express or implied, regarding their correctness, completeness, suitability, or reliability.
-
-The user is solely responsible for evaluating, validating, and ensuring the correct operation, security, safety, and regulatory compliance of their own product. This includes verifying the suitability of the described procedures, protecting cryptographic assets, and assessing the consequences of irreversible security configuration and provisioning operations.
-
-The author assumes no responsibility for device failures, loss of data, security vulnerabilities, or other consequences arising from the use or implementation of the information provided in this document.
-
-Users are strongly encouraged to consult the latest official Ambiq documentation and perform independent validation before applying these procedures to production devices.
-
-
+    - [11.6.1. Create the Secure Debug Wired Download Configuration](#1161-create-the-secure-debug-wired-download-configuration)
+    - [11.6.2. Generate the Secure Debug Wired Package](#1162-generate-the-secure-debug-wired-package)
+    - [11.6.3. Install and Activate the Secure Debug Certificate Using UART Boot Override](#1163-install-and-activate-the-secure-debug-certificate-using-uart-boot-override)
+    - [11.6.4. Verify Debug Access](#1164-verify-debug-access)
+- [12. Removing the Secure Debug Certificate](#12-removing-the-secure-debug-certificate)
+  - [12.1. Select the Working Directory](#121-select-the-working-directory)
+  - [12.2. Generate a Blank Secure Debug Certificate Image](#122-generate-a-blank-secure-debug-certificate-image)
+  - [12.3. Prepare the Wired Download Configuration](#123-prepare-the-wired-download-configuration)
+  - [12.4. Generate the Wired Download Image](#124-generate-the-wired-download-image)
+  - [12.5. Remove the Secure Debug Certificate Using Boot Override UART](#125-remove-the-secure-debug-certificate-using-boot-override-uart)
+  - [12.6. Deactivate Secure Debug](#126-deactivate-secure-debug)
+  - [12.7. Verify Secure Debug Deactivation](#127-verify-secure-debug-deactivation)
+- [13. References](#13-references)
+- [14. Appendix: J-Link Utilities](#14-appendix-j-link-utilities)
+- [15. Appendix B – UART Communication Troubleshooting](#15-appendix-b--uart-communication-troubleshooting)
+  - [15.1. Verify USB-UART Port Availability](#151-verify-usb-uart-port-availability)
+  - [15.2. Verify USB Adapter Detection](#152-verify-usb-adapter-detection)
+  - [15.3. Verify User Permissions](#153-verify-user-permissions)
+  - [15.4. Verify Python Serial Port Access](#154-verify-python-serial-port-access)
+  - [15.5. Verify That the Serial Port Is Not in Use](#155-verify-that-the-serial-port-is-not-in-use)
+  - [15.6. Verify Physical UART Connectivity](#156-verify-physical-uart-connectivity)
+  - [15.7. Verify Boot Override and UART Communication Timing](#157-verify-boot-override-and-uart-communication-timing)
+  - [15.8. Troubleshooting Summary](#158-troubleshooting-summary)
 
 ## 1. Introduction
 
 This document describes the process of configuring Secure Boot and transitioning an Apollo4 Plus device from Device Manufacturer (DM) Life Cycle State to Secure Enabled (SE) Life Cycle State.
 
-The procedure uses security provisioning utilities provided with AmbiqSuite SDK R4.5.0. The original utilities are located in the ./tools/apollo4b_scripts directory. For the purposes of this guide, a separate working copy named ./tools/apollo4b_scripts_prov is used to prepare OEM cryptographic assets, certificates, provisioning packages, and secure firmware updates.
+The procedure uses security provisioning utilities provided with AmbiqSuite SDK R4.5.0. The original utilities are located in the `./tools/apollo4b_scripts` directory. For the purposes of this guide, a separate working copy named `./tools/apollo4b_scripts_prov` is used to prepare OEM cryptographic assets, certificates, provisioning packages, and secure firmware updates.
 
-Secure Enabled Life Cycle State (SE LCS) imposes significantly stricter security restrictions than the default development environment. Once the device enters this state, standard debugging interfaces, including SWD/J- Link access, are disabled by default.
+Secure Enabled Life Cycle State (SE LCS) imposes significantly stricter security restrictions than the default development environment. Once the device enters this state, standard debugging interfaces, including SWD/J-Link access, are disabled by default.
 
 Debug access may be restored selectively through an authenticated Secure Debug Certificate, provided that the necessary security configuration and an appropriate certificate installation mechanism are available. Secure Debug Certificates can also be installed after the device has entered SE LCS, using a supported update interface and subject to the configured security policies.
 
@@ -114,7 +144,9 @@ Secure Boot additionally enforces authentication of executable firmware. If imag
 
 Before transitioning a device to SE LCS, it is strongly recommended to establish and verify a reliable firmware recovery mechanism.
 
-The Ambiq Secure Bootloader provides a wired firmware update interface that can be configured for this purpose. Unlike an application-based update mechanism, the Secure Bootloader's wired update functionality does not depend on successful execution of the customer application. This distinction is particularly important when an invalid or corrupted firmware image prevents the application from starting.
+The Ambiq Secure Bootloader provides a wired firmware update interface that can be configured for this purpose. Unlike an application-based update mechanism, the Secure Bootloader's wired update functionality does not depend on successful execution of the customer application.
+
+This distinction is particularly important when an invalid or corrupted firmware image prevents the application from starting.
 
 The same wired interface may also be used to install an authenticated, device-specific Secure Debug Certificate, allowing selected debugging capabilities to be enabled according to the applicable security policy.
 
@@ -124,9 +156,7 @@ The application cannot bypass Secure Boot authentication or install arbitrary ex
 
 Additional debugging capabilities may be controlled through the Debug Control Unit (DCU) and the corresponding HAL functions, provided that the relevant permissions are not restricted by the device's security configuration.
 
-The security configuration, firmware recovery strategy, and Secure Debug access policy should therefore be carefully considered and validated before the device is transitioned to SE LCS.
-
-
+**The security configuration, firmware recovery strategy, and Secure Debug access policy should therefore be carefully considered and validated before the device is transitioned to SE LCS.**
 
 ### MRAM Memory Organization
 
@@ -134,39 +164,35 @@ Table 1 presents the 2 MB MRAM memory map adopted for the Apollo4 Plus secure pr
 
 The first 96 KB of MRAM is reserved for the Ambiq Secure Bootloader (SBL). The remaining memory is divided into separate regions for the main application, OTA firmware update storage, and security-related certificates.
 
-The application and OTA image storage regions are allocated 928 KB each, providing space to stage a new firmware image without overwriting the currently installed application.
+The application and OTA image storage regions are allocated **928 KB each**, providing space to stage a new firmware image without overwriting the currently installed application.
 
 A dedicated 16 KB block is reserved for the OTA Descriptor, which provides the information required by the Secure Bootloader to locate and process the staged update package. The complete OTA package, including its metadata and cryptographic overhead, must fit within the allocated staging region.
 
-The uppermost 80 KB of MRAM is reserved for security-related data. This area contains the Certificate Chain Pointer Array, OEM Root Certificate, OEM Key Certificate, OEM Content Certificate, and a reserved location for the Secure Debug Certificate.
+The uppermost **80 KB of MRAM** is reserved for security-related data. This area contains the Certificate Chain Pointer Array, OEM Root Certificate, OEM Key Certificate, OEM Content Certificate, and a reserved location for the Secure Debug Certificate.
 
-Each of these five regions occupies a separate 16 KB memory block, corresponding to the MRAM protection granularity supported by Apollo4 Plus. This arrangement allows individual blocks to be protected independently, according to the selected security policy, without unnecessarily restricting access to adjacent certificate regions.
+Each of these five regions occupies a separate **16 KB memory block**, corresponding to the MRAM protection granularity supported by Apollo4 Plus. This arrangement allows individual blocks to be protected independently, according to the selected security policy, without unnecessarily restricting access to adjacent certificate regions.
 
 The memory addresses shown in Table 1 are used consistently throughout this guide. Any modifications to the proposed layout require corresponding updates to the INFO0 configuration, certificate pointers, OTA descriptor, firmware image configuration, and provisioning scripts.
 
 |  | START | STOP | SIZE |
 | --- | --- | --- | --- |
-| Secure Bootloader | 0x00000000 | 0x00017FFF | 96 KB |
-| Application | 0x00018000 | 0x000FFFFF | 928 KB |
-| OTA Descriptor | 0x00100000 | 0x00103FFF | 16 KB |
-| OTA Image | 0x00104000 | 0x001EBFFF | 928 KB |
-| Certificate Chain Pointers | 0x001EC000 | 0x001EFFFF | 16 KB |
-| OEM Root Certificate | 0x001F0000 | 0x001F3FFF | 16 KB |
-| OEM Key Certificate | 0x001F4000 | 0x001F7FFF | 16 KB |
-| OEM Content Certificate | 0x001F8000 | 0x001FBFFF | 16 KB |
-| Secure Debug Certificate | 0x001FC000 | 0x001FFFFF | 16 KB |
+| Secure Bootloader | 0x00000000 | 0x00017FFF | 96 KiB |
+| Application | 0x00018000 | 0x000FFFFF | 928 KiB |
+| OTA Descriptor | 0x00100000 | 0x00103FFF | 16 KiB |
+| OTA Image | 0x00104000 | 0x001EBFFF | 928 KiB |
+| Certificate Chain Pointers | 0x001EC000 | 0x001EFFFF | 16 KiB |
+| OEM Root Certificate | 0x001F0000 | 0x001F3FFF | 16 KiB |
+| OEM Key Certificate | 0x001F4000 | 0x001F7FFF | 16 KiB |
+| OEM Content Certificate | 0x001F8000 | 0x001FBFFF | 16 KiB |
+| Secure Debug Certificate | 0x001FC000 | 0x001FFFFF | 16 KiB |
 
-Table 1. MRAM memory map used as the base for this guideline. Users can modify it according to their needs. Any changes in below memory addresses require review and modification of configuration files used in this guide.
-
-
+**Table 1**. MRAM memory map used as the base for this guideline. Users can modify it according to their needs. Any changes in below memory addresses require review and modification of configuration files used in this guide.
 
 ## 2. Python Environment Setup
 
-The Apollo4 Plus secure provisioning utilities are executed using Python on Ubuntu Linux. To provide a consistent execution environment and avoid conflicts with the system Python installation, this guide uses Python 3.10.12 managed by pyenv and a dedicated Python virtual environment.
+The Apollo4 Plus secure provisioning utilities are executed using Python on Ubuntu Linux. To provide a consistent execution environment and avoid conflicts with the system Python installation, this guide uses **Python 3.10.12** managed by `pyenv` and a dedicated Python virtual environment.
 
 The following procedure assumes Ubuntu 24.04 LTS and the Bash shell.
-
-
 
 ### 2.1. Install System Prerequisites
 
@@ -182,13 +208,11 @@ Install the packages required to build Python and run the provisioning utilities
 sudo apt install -y build-essential git curl wget ca-certificates make perl pkg-config zlib1g-dev libssl-dev libbz2-dev libreadline-dev libsqlite3-dev libffi-dev liblzma-dev libncurses-dev libxml2-dev libxmlsec1-dev libzstd-dev tk-dev xz-utils unzip zip udev
 ```
 
-
-
 ### 2.2. Install and Configure pyenv
 
-The pyenv utility allows multiple Python versions to coexist independently of the operating system's default Python installation.
+The `pyenv` utility allows multiple Python versions to coexist independently of the operating system's default Python installation.
 
-Install pyenv:
+Install `pyenv`:
 
 ```bash
 git clone https://github.com/pyenv/pyenv.git "$HOME/.pyenv"
@@ -208,7 +232,9 @@ export PYENV_ROOT="$HOME/.pyenv"
 eval "$(pyenv init - bash)"
 ```
 
-Save the file by pressing Ctrl+O, followed by Enter, and exit the editor using Ctrl+X. These settings make pyenv available automatically whenever a new Bash terminal is opened.
+Save the file by pressing Ctrl+O, followed by Enter, and exit the editor using Ctrl+X.
+
+These settings make `pyenv` available automatically whenever a new Bash terminal is opened.
 
 Reload the Bash configuration in the current terminal:
 
@@ -222,11 +248,9 @@ Execute:
 pyenv --version
 ```
 
-The command should display the installed pyenv version.
+The command should display the installed `pyenv` version.
 
 The environment is now ready for installing Python 3.10.12, as described in the next section.
-
-
 
 ### 2.3. Install Python 3.10.12
 
@@ -244,13 +268,11 @@ Verify the installation:
 
 Expected result:
 
-```bash
+```text
 Python 3.10.12
 ```
 
 This installation is separate from the Python interpreter provided by Ubuntu.
-
-
 
 ### 2.4. Create the Python Virtual Environment
 
@@ -268,11 +290,11 @@ source "$HOME/apollo4-env/bin/activate"
 
 After activation, the terminal prompt should include the environment name:
 
-```bash
+```text
 (apollo4-env) user@ubuntu:~$
 ```
 
-To leave the virtual environment, execute:
+To optionally leave the virtual environment, execute:
 
 ```bash
 deactivate
@@ -286,11 +308,9 @@ python --version
 
 The expected result:
 
-```bash
+```text
 Python 3.10.12
 ```
-
-
 
 ### 2.5. Install Python Dependencies
 
@@ -312,8 +332,6 @@ Check that the installed package dependencies are consistent:
 python -m pip check
 ```
 
-
-
 ### 2.6. Verify and Reuse the Environment
 
 Verify that the Python interpreter and required cryptographic and serial communication modules are available:
@@ -324,7 +342,7 @@ python -c "import sys, serial; from Crypto.Cipher import AES; print(sys.version)
 
 Expected confirmation:
 
-```bash
+```text
 Apollo4 Python environment: OK
 ```
 
@@ -336,8 +354,6 @@ Activate the environment before the next steps:
 source "$HOME/apollo4-env/bin/activate"
 ```
 
-
-
 ## 3. OpenSSL 1.0.2u Installation
 
 The OEM provisioning utilities included in AmbiqSuite SDK R4.5.0 require the legacy OpenSSL 1.0.2 library for certain cryptographic operations.
@@ -347,8 +363,6 @@ Ubuntu 24.04 provides a newer version of OpenSSL, which does not include the leg
 To ensure compatibility, OpenSSL 1.0.2u is installed separately in the user's home directory, without modifying or replacing the system OpenSSL installation.
 
 The following procedure downloads, compiles, and installs OpenSSL 1.0.2u from source.
-
-
 
 ### 3.1. Prepare Installation Directories
 
@@ -364,8 +378,6 @@ The following directories will be used:
 | --- | --- |
 | ~/ambiq-legacy/src | Downloaded archive and extracted source files |
 | ~/ambiq-legacy/openssl-install | Compiled OpenSSL binaries and shared libraries |
-
-
 
 ### 3.2. Download OpenSSL 1.0.2u
 
@@ -389,8 +401,6 @@ tar -xzf openssl-1.0.2u.tar.gz
 
 The source files will be extracted into the openssl-1.0.2u directory.
 
-
-
 ### 3.3. Configure OpenSSL
 
 Change to the extracted source directory:
@@ -409,15 +419,13 @@ The configuration parameters have the following purposes:
 
 | Parameter | Description |
 | --- | --- |
-| --prefix | Specifies the installation directory |
-| --openssldir | Specifies the OpenSSL configuration directory |
+| `--prefix` | Specifies the installation directory |
+| `--openssldir` | Specifies the OpenSSL configuration directory |
 | shared | Enables building shared libraries, including libcrypto.so.1.0.0 |
 | no-ssl2 | Disables the obsolete SSLv2 protocol |
 | no-ssl3 | Disables the obsolete SSLv3 protocol |
 
 The installation remains independent of the OpenSSL version provided by Ubuntu.
-
-
 
 ### 3.4. Compile and Install OpenSSL
 
@@ -443,8 +451,6 @@ make install_sw
 
 The installation does not require sudo, because all files are installed within the user's home directory.
 
-
-
 ### 3.5. Verify the OpenSSL Installation
 
 Check the installed version:
@@ -455,13 +461,11 @@ Check the installed version:
 
 Expected result:
 
-```bash
+```text
 OpenSSL 1.0.2u  20 Dec 2019
 ```
 
 This confirms that the required legacy OpenSSL executable has been installed successfully.
-
-
 
 ### 3.6. Configure the OpenSSL Environment
 
@@ -485,7 +489,7 @@ The second command allows applications and Python modules that depend on the leg
 
 In particular, it provides access to libcrypto.so.1.0.0, which is required by the OEM certificate generation utilities.
 
-These settings apply only to the current terminal session. They do not permanently modify the Ubuntu system configuration.
+**These settings apply only to the current terminal session.** They do not permanently modify the Ubuntu system configuration.
 
 The same environment variables must be configured when opening a new terminal session for OEM provisioning.
 
@@ -495,35 +499,29 @@ Before executing the Ambiq provisioning utilities, activate the Python virtual e
 source "$HOME/apollo4-env/bin/activate"
 ```
 
-
-
 ## 4. SEGGER J-Link Installation
 
 SEGGER J-Link is used to communicate with Apollo4 Plus devices through the Serial Wire Debug (SWD) interface.
 
-This guide uses SEGGER J-Link Software and Documentation Pack V9.92.0, installed on Ubuntu 24.04 LTS.
+This guide uses **SEGGER J-Link Software and Documentation Pack V9.92.0**, installed on Ubuntu 24.04 LTS.
 
 The J-Link Commander utility (JLinkExe) is used later in the secure provisioning procedure to execute the programming script.
-
-
 
 ### 4.1. Download SEGGER J-Link
 
 Open the official SEGGER download page:
 
-https://www.segger.com/downloads/jlink/
+<https://www.segger.com/downloads/jlink/>
 
-Locate the J-Link Software and Documentation Pack and select version V9.92.0 or newer for Linux.
+Locate the J-Link Software and Documentation Pack and select **version V9.92.0** or newer for Linux.
 
-Download the 64-bit DEB Installer for x86-64 Ubuntu.
+Download the **64-bit DEB Installer** for x86-64 Ubuntu.
 
 The installation package should be saved in the user's Downloads directory:
 
-```bash
+```text
 ~/Downloads/JLink_Linux_V992_x86_64.deb
 ```
-
-
 
 ### 4.2. Install SEGGER J-Link
 
@@ -536,8 +534,6 @@ sudo apt install -y "$HOME/Downloads/JLink_Linux_V992_x86_64.deb"
 Ubuntu installs the J-Link software and its required package dependencies.
 
 The installation includes J-Link Commander (JLinkExe), which will be used to execute the provisioning commands.
-
-
 
 ### 4.3. Verify the Installation
 
@@ -555,39 +551,33 @@ Check the installed J-Link package and version:
 dpkg-query -W -f='${Package} ${Version}\n' jlink
 ```
 
-Confirm that the installed package corresponds to J-Link V9.92.0.
+Confirm that the installed package corresponds to **J-Link V9.92.0**.
 
 The SEGGER J-Link software is now installed and ready for use with the Apollo4 Plus provisioning procedure.
-
-
 
 ## 5. AmbiqSuite SDK R4.5.0 Installation
 
 AmbiqSuite SDK provides the software libraries, examples, and utilities required to develop applications and configure secure provisioning for Apollo4 Plus devices.
 
-This guide uses AmbiqSuite SDK R4.5.0.
+This guide uses **AmbiqSuite SDK R4.5.0**.
 
 The SDK includes Python utilities for generating OEM cryptographic assets, certificate chains, provisioning packages, and secure firmware update images.
 
 A separate working copy of the provisioning tools will be created to keep the original SDK files unchanged.
 
-
-
 ### 5.1. Download AmbiqSuite SDK
 
-Obtain the AmbiqSuite SDK R4.5.0 distribution from Ambiq:
+Obtain the **AmbiqSuite SDK R4.5.0** distribution from Ambiq:
 
-https://contentportal.ambiq.com/documents/20123/387817/AmbiqSuite-R4-5-0.zip
+<https://contentportal.ambiq.com/documents/20123/387817/AmbiqSuite-R4-5-0.zip>
 
 Download the SDK archive and save it in the Ubuntu Downloads directory:
 
-```bash
+```text
 ~/Downloads/AmbiqSuite_R4.5.0.zip
 ```
 
 The following procedure assumes that the unzip utility has already been installed as part of the Ubuntu system prerequisites.
-
-
 
 ### 5.2. Extract AmbiqSuite SDK
 
@@ -601,13 +591,11 @@ unzip -q "$HOME/Downloads/AmbiqSuite_R4.5.0.zip" -d "$HOME"
 
 The SDK root directory must be located at:
 
-```bash
+```text
 ~/AmbiqSuite_R4.5.0
 ```
 
 If the archive uses a different top-level directory name, rename the extracted SDK directory accordingly, keeping its internal structure unchanged.
-
-
 
 ### 5.3. Verify the SDK Installation
 
@@ -618,8 +606,6 @@ ls -ld "$HOME/AmbiqSuite_R4.5.0/tools/apollo4b_scripts"
 ```
 
 The command should display the directory containing the Apollo4 Plus security provisioning utilities.
-
-
 
 ### 5.4. Create a Provisioning Working Directory
 
@@ -633,12 +619,10 @@ The resulting directories are:
 
 | Directory | Purpose |
 | --- | --- |
-| tools/apollo4b_scripts | Original SDK provisioning utilities |
-| tools/apollo4b_scripts_prov | Working copy used throughout this guide |
+| `tools/apollo4b_scripts` | Original SDK provisioning utilities |
+| `tools/apollo4b_scripts_prov` | Working copy used throughout this guide |
 
 The working copy will contain the configuration files, Python scripts, and generated binary files used during OEM provisioning.
-
-
 
 ### 5.5. Verify the Provisioning Working Directory
 
@@ -658,15 +642,13 @@ The command should display all entries without errors.
 
 All subsequent provisioning commands in this guide use
 
-```bash
+```text
 ~/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov
 ```
 
 as the default working directory, unless another directory is explicitly specified.
 
 The AmbiqSuite SDK installation and provisioning workspace preparation are now complete.
-
-
 
 ## 6. OEM Security Asset Preparation
 
@@ -678,31 +660,22 @@ This procedure uses the ICV-encrypted provisioning method, in which OEM assets a
 
 The Python environment, OpenSSL 1.0.2u libraries, and provisioning working directory have already been prepared in the preceding chapters.
 
-
-
-> [!NOTE]
-> **OEM Key Selection**
+>[!NOTE]
+>**OEM Key Selection**
 >
-> The AmbiqSuite SDK includes pre-generated OEM keys that can be used for development and testing.
+>The AmbiqSuite SDK includes pre-generated OEM keys that can be used for development and testing.
 >
-> - **Using SDK-provided keys:** Skip the key-generation procedure and continue with Section 6.4, *Generate the OEM Security Configuration Asset*.
->
-> - **Using newly generated OEM keys:** Obtain a new, matching `icv_response_pkg.bin` from Ambiq before proceeding with encrypted OEM provisioning. An ICV response package generated for a different key set cannot be reused.
-
-
-
+>- **Using SDK-provided keys:** Skip the key-generation procedure and continue with  Section 6.4, *Generate the OEM Security Configuration Asset*.
+>- **Using newly generated OEM keys:** Obtain a new, matching icv_response_pkg.bin  from Ambiq before proceeding with encrypted OEM provisioning. An ICV response package  generated for a different key set cannot be reused.
 
 > [!CAUTION]
-> **Production Security**
+>**WARNING — Production Security**
 >
-> The pre-generated OEM keys provided with the AmbiqSuite SDK are intended for development and testing only.
+>**The pre-generated OEM keys provided with the AmbiqSuite SDK are intended for development and testing only.**
 >
-> **These keys must not be used in production devices** because they are distributed with the SDK and cannot be considered secret.
+>These keys must not be used in production devices because they are distributed with the SDK and cannot be considered secret.
 >
-> For production, generate your own OEM keys and obtain the corresponding ICV response package from Ambiq.
-
-
-
+>For production, generate your own OEM keys and obtain the corresponding ICV response package from Ambiq.
 
 ### 6.1. Generate OEM Cryptographic Keys
 
@@ -712,11 +685,13 @@ AmbiqSuite provides the OEM Key Generation Utility for generating these assets.
 
 The utility uses the following configuration file:
 
-```bash
+```text
 ./oem_tools_pkg/am_oem_key_gen_util/oemKeyGenConfig.cfg
 ```
 
 The configuration defines the key generation parameters and associated output files.
+
+**Note:** If an existing OEM key set is used together with its matching Ambiq ICV response, do not regenerate the keys. A newly generated key set requires a corresponding new ICV response from Ambiq.
 
 To generate a new OEM key set, change to the key generation directory:
 
@@ -735,8 +710,6 @@ The utility generates the asymmetric and symmetric keys required for OEM provisi
 The generated key files are stored in the corresponding RSA and AES output directories.
 
 The OTP key-bank contents must be prepared separately.
-
-
 
 ### 6.2. Generate the OEM Root of Trust (HBK1)
 
@@ -758,21 +731,19 @@ python3 am_hbk_gen_util.py -key ../../am_oem_key_gen_util/oemRSAKeys/oemRootCert
 
 The generated files are stored in:
 
-```bash
+```text
 ./oem_tools_pkg/cert_utils/am_hbk_gen/hbk_gen_util_outPut
 ```
 
 The binary file containing HBK1 is:
 
-```bash
+```text
 hbkPubKeyHash_bin.bin
 ```
 
 This file is subsequently referenced by the OEM provisioning data generator.
 
 The same OEM Root key must be used when generating the OEM Root Certificate.
-
-
 
 ### 6.3. Generate the OEM Key Request
 
@@ -782,7 +753,7 @@ The OEM Key Request Utility creates a request containing the public key informat
 
 The utility uses the configuration file:
 
-```bash
+```text
 ./oem_tools_pkg/oem_asset_prov_utils/oem_key_request/am_config/am_dmpu_oem_key_request.cfg
 ```
 
@@ -800,7 +771,7 @@ python3 am_oem_key_request_util.py ./am_config/am_dmpu_oem_key_request.cfg
 
 The generated request package is:
 
-```bash
+```text
 oem_request_pkg.bin
 ```
 
@@ -808,13 +779,13 @@ Submit this file to Ambiq through the designated provisioning process.
 
 Ambiq processes the request and returns:
 
-```bash
+```text
 ./oem_tools_pkg/oem_asset_prov_utils/oem_asset_package/inputData/icv_response_pkg.bin
 ```
 
 The request and response form a matched pair. The ICV response must correspond to the OEM key material used for provisioning.
 
-
+**Note:** If an existing matching OEM request and ICV response pair is available, this step may be skipped. The corresponding files and cryptographic keys must remain unchanged.
 
 ### 6.4. Generate the OEM Security Configuration Asset
 
@@ -822,22 +793,17 @@ The OEM Asset Generation Utility generates a binary file containing the security
 
 The configuration file is:
 
-```bash
-./oem_tools_pkg/oem_asset_prov_utils/oem_asset_package/am_config/oem_asset_gen.cfg
+```text
+./oem_tools_pkg/oem_asset_prov_utils/oem_asset_package/am_config/oem_asset_gen_sec.cfg
 ```
 
 It defines several important device security settings, including:
 
 - MRAM write and copy protection.
-
 - Secure Boot and firmware update policies.
-
 - Wired update interface configuration.
-
 - Boot override configuration.
-
 - Debug access restrictions.
-
 - Customer OTP access permissions.
 
 The MRAM protection configuration should be consistent with the memory map presented in Table 1.
@@ -846,9 +812,97 @@ Apollo4 Plus supports MRAM protection with 16 KB granularity. The security-relat
 
 For applications using a Customer Secondary Bootloader (CSBL), the PLONEXIT configuration must also be considered. Its value determines the protection-lock behavior during the handoff from the Ambiq Secure Bootloader.
 
+#### 6.4.1. Configure Boot Override
+
+The Boot Override mechanism allows the Ambiq Secure Bootloader to enter wired update mode independently of the installed customer application.
+
+This functionality is particularly important after the device transitions to Secure Enabled LCS, when unrestricted SWD access is disabled.
+
+In this procedure, Boot Override is configured to use GPIO18 with active-low polarity. Change to the OEM Asset Package directory:
+
+```bash
+cd "$HOME/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov/oem_tools_pkg/oem_asset_prov_utils/oem_asset_package"
+```
+
+Open the OEM security configuration file:
+
+```bash
+nano ./am_config/oem_asset_gen_sec.cfg
+```
+
+Locate the OTP_BOOT_OVERRIDE parameters and configure them as follows:
+
+```ini
+OTP_BOOT_OVERRIDE.ENABLE = 0x1
+OTP_BOOT_OVERRIDE.POL = 0x0
+OTP_BOOT_OVERRIDE.GPIO = 0x12
+```
+
+The configuration parameters are described below.
+
+| Parameter | Value | Description |
+| --- | --- | --- |
+| `OTP_BOOT_OVERRIDE.ENABLE` | `0x1` | Enable Boot Override |
+| `OTP_BOOT_OVERRIDE.POL` | `0x0` | Active-low polarity |
+| `OTP_BOOT_OVERRIDE.GPIO` | `0x12` | Select GPIO18 |
+
+The OEM Asset Generation Utility combines these parameters into a single 32-bit configuration word.
+
+| Field | Bits | Value |
+| --- | --- | --- |
+| GPIO | `[6:0]` | `0x12` |
+| POL | `[7]` | 0 |
+| ENABLE | `[8]` | 1 |
+
+The resulting OTP_BOOT_OVERRIDE configuration word is:
+
+```text
+0x00000112
+```
+
+GPIO18 must remain at logic HIGH during normal device startup and be driven LOW during reset when Boot Override is requested.
+
+Unless explicitly required by the selected security policy, leave the remaining parameters in oem_asset_gen_sec.cfg unchanged.
+
+Save the configuration file.
+
+#### 6.4.2. Configure the Wired Update Interface
+
+The wired update interface is used to communicate with the Ambiq Secure Bootloader for device status retrieval, firmware updates, and Secure Debug Certificate installation and removal.
+
+This procedure uses UART0 as the wired update interface.
+
+Locate the OTP_WIRED_CONFIG parameters in the same configuration file and configure them as follows:
+
+```ini
+OTP_WIRED_CONFIG.UART = 0x1
+OTP_WIRED_CONFIG.SPI = 0x0
+OTP_WIRED_CONFIG.I2C = 0x0
+OTP_WIRED_CONFIG.SLAVEINTPIN = 0x0
+OTP_WIRED_CONFIG.I2CADDR = 0x0
+OTP_WIRED_CONFIG.UARTMODULE = 0x0
+```
+
+| Parameter | Value | Description |
+| --- | --- | --- |
+| `OTP_WIRED_CONFIG.UART` | `0x1` | Enable UART wired update |
+| `OTP_WIRED_CONFIG.SPI` | `0x0` | Disable SPI wired update |
+| `OTP_WIRED_CONFIG.I2C` | `0x0` | Disable I2C wired update |
+| `OTP_WIRED_CONFIG.SLAVEINTPIN` | `0x0` | Not used in this configuration |
+| `OTP_WIRED_CONFIG.I2CADDR` | `0x0` | Not used in this configuration |
+| `OTP_WIRED_CONFIG.UARTMODULE` | `0x0` | Select UART0 |
+
+The UART GPIO assignments, baud rate, pin configuration, and wired update timeout are configured separately through the INFO0 configuration image described in Section 9.1.
+
+Unless explicitly required by the selected security policy, leave the remaining parameters in `oem_asset_gen_sec.cfg` unchanged.
+
+Save the configuration file.
+
+#### 6.4.3. Generate the OEM Security Configuration Asset Package
+
 Review the OEM security configuration before generating the asset.
 
-Change to the OEM Asset Package directory:
+Remain in the OEM Asset Package directory:
 
 ```bash
 cd "$HOME/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov/oem_tools_pkg/oem_asset_prov_utils/oem_asset_package"
@@ -857,18 +911,30 @@ cd "$HOME/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov/oem_tools_pkg/oem_asset_
 Execute:
 
 ```bash
-python3 oem_asset_gen_util.py ./am_config/oem_asset_gen.cfg
+python3 oem_asset_gen_util.py ./am_config/oem_asset_gen_sec.cfg
 ```
 
 The generated file is:
 
-```bash
-oem_asset_test_data.bin
+```text
+./inputData/oem_asset_test_data.bin
 ```
 
-This file contains the OEM security configuration and is used as an input to the encrypted asset packaging process.
+Verify the result:
 
+```bash
+ls -l ./inputData/oem_asset_test_data.bin
+```
 
+This file contains the OEM security configuration, including the Boot Override and wired update interface settings, and is used as an input to the encrypted asset packaging process described in Section 6.5.
+
+**IMPORTANT — Recovery Interface**
+
+Before transitioning the device to Secure Enabled LCS, ensure that GPIO18 and the selected UART0 pins are physically accessible on the target hardware. The UART TX/RX pins are selected and programmed in the chapter **9.1. Generate the INFO0 Configuration Image**.
+
+Incorrect Boot Override or wired interface configuration can prevent communication with the Secure Bootloader after the lifecycle transition.
+
+Successful generation of the OEM Security Configuration Asset confirms preparation of the configuration data but does not confirm that the corresponding settings have been programmed into the target device. Boot Override and UART communication must be verified after OEM provisioning.
 
 ### 6.5. Generate Encrypted OEM Asset Packages
 
@@ -884,7 +950,7 @@ Three encrypted asset packages are generated.
 
 Configuration file:
 
-```bash
+```text
 ./am_config/oem_asset_enc.cfg
 ```
 
@@ -896,7 +962,7 @@ python3 am_dmpu_oem_asset_pkg_util.py ./am_config/oem_asset_enc.cfg
 
 Output:
 
-```bash
+```text
 oem_asset_pkg.bin
 ```
 
@@ -904,7 +970,7 @@ oem_asset_pkg.bin
 
 Configuration file:
 
-```bash
+```text
 ./am_config/am_asset_oem_ce.cfg
 ```
 
@@ -916,7 +982,7 @@ python3 am_dmpu_oem_asset_pkg_util.py ./am_config/am_asset_oem_ce.cfg
 
 Output:
 
-```bash
+```text
 oem_prov_asset_kce_pkg.bin
 ```
 
@@ -924,7 +990,7 @@ oem_prov_asset_kce_pkg.bin
 
 Configuration file:
 
-```bash
+```text
 ./am_config/am_asset_oem_cp.cfg
 ```
 
@@ -936,15 +1002,13 @@ python3 am_dmpu_oem_asset_pkg_util.py ./am_config/am_asset_oem_cp.cfg
 
 Output:
 
-```bash
+```text
 oem_prov_asset_kcp_pkg.bin
 ```
 
 All three commands are executed from the same OEM Asset Package directory.
 
 The resulting encrypted files are used by the OEM Provisioning Data Generation Utility.
-
-
 
 ### 6.6. Generate the OEM Provisioning Data Blob
 
@@ -954,22 +1018,17 @@ The resulting package contains the information required by the Ambiq OEM Provisi
 
 The utility uses the following configuration file:
 
-```bash
-./am_config/am_dmpu_data_gen.cfg
+```text
+./am_config/am_dmpu_data_gen_sec.cfg
 ```
 
 The configuration specifies:
 
 - The OEM Root of Trust (HBK1).
-
 - The encrypted KCP and KCE assets.
-
 - The encrypted OEM security configuration.
-
 - Initial software version parameters.
-
 - Debug Control Unit (DCU) settings.
-
 - Additional provisioning configuration fields.
 
 Review the configuration and confirm that the referenced files correspond to the OEM key set and security configuration selected for the device.
@@ -979,12 +1038,12 @@ Remain in the OEM Asset Package directory.
 Execute:
 
 ```bash
-python3 am_dmpu_prov_data_gen_util.py ./am_config/am_dmpu_data_gen.cfg
+python3 am_dmpu_prov_data_gen_util.py ./am_config/am_dmpu_data_gen_sec.cfg
 ```
 
 The generated output file is:
 
-```bash
+```text
 dmpu_prov_data_blob.bin
 ```
 
@@ -992,15 +1051,12 @@ This file contains the final OEM provisioning data.
 
 During device provisioning, the blob will be loaded into SRAM and processed by the Ambiq OEM Provisioning Tool.
 
-
-
 ### 6.7. Provisioning Assets Summary
 
 The following files are generated or prepared during OEM security asset provisioning:
 
-
 | File | Description |
-|------|-------------|
+| --- | --- |
 | `hbkPubKeyHash_bin.bin` | OEM Root of Trust (HBK1) |
 | `oem_request_pkg.bin` | OEM key request submitted to Ambiq |
 | `icv_response_pkg.bin` | Corresponding response received from Ambiq |
@@ -1010,34 +1066,25 @@ The following files are generated or prepared during OEM security asset provisio
 | `oem_prov_asset_kcp_pkg.bin` | Encrypted KCP asset |
 | `dmpu_prov_data_blob.bin` | Final OEM provisioning data |
 
-
 The final provisioning data blob is used together with the Ambiq-signed OEM Provisioning Tool:
 
-```bash
+```text
 ./oem_tools_pkg/oem_prov_tool/opt_image_pkg.bin
 ```
 
-During device provisioning, the OPT image and the provisioning data blob are loaded into SRAM at addresses 0x10030000 and 0x10037000, respectively.
+During device provisioning, the OPT image and the provisioning data blob are loaded into SRAM at addresses `0x10030000` and `0x10037000`, respectively.
 
 The next chapter describes the generation of the OEM certificate chain required to authenticate firmware during Secure Boot.
-
-
 
 ## 7. OEM Certificate Chain Generation
 
 The Apollo4 Plus Secure Boot mechanism authenticates customer firmware using a chain of three OEM certificates:
 
-1. OEM Root Certificate — establishes trust in the OEM certificate hierarchy through the Root of Trust (HBK1).
-
-2. OEM Key Certificate — authenticates the public key used by the OEM Content Certificate.
-
-3. OEM Content Certificate — authenticates the application firmware image and defines its associated
-
-security attributes.
+1. **OEM Root Certificate** — establishes trust in the OEM certificate hierarchy through the Root of Trust (HBK1).
+2. **OEM Key Certificate** — authenticates the public key used by the OEM Content Certificate.
+3. **OEM Content Certificate** — authenticates the application firmware image and defines its associated security attributes.
 
 The certificate chain must be generated using the same OEM RSA keys selected for provisioning in Chapter 6.
-
-
 
 ### 7.1. Prepare the Main Firmware Image
 
@@ -1045,35 +1092,29 @@ The OEM Content Certificate contains information about the application firmware,
 
 For this procedure, the application firmware is named:
 
-```bash
+```text
 main_firmware_image.bin
 ```
 
 Place the compiled application binary in the following directory:
 
-```bash
+```text
 ./oem_tools_pkg/cert_utils/cert_gen_utils/inputData/
 ```
 
 The application must be linked to execute from MRAM at:
 
-```bash
+```text
 0x00018000
 ```
 
-According to the memory map defined in Table 1, the application region extends from 0x00018000 to 0x000FFFFF, providing 928 KB of available space.
+According to the memory map defined in Table 1, the application region extends from `0x00018000` to `0x000FFFFF`, providing 928 KB of available space.
 
 Verify that the application binary exists and does not exceed the allocated region.
 
 The firmware image is stored unencrypted in its execution region in MRAM. Encryption of a transport or update package, when required, is handled separately during Secure OTA package generation.
 
-
-
-
-> [!CAUTION]
-> **Important:** Whenever the application firmware changes, a corresponding new OEM Content Certificate must be generated.
-
-
+**Important:** Whenever the application firmware changes, a corresponding new OEM Content Certificate must be generated.
 
 ### 7.2. Generate the OEM Root Certificate
 
@@ -1083,7 +1124,7 @@ It is associated with the OEM Root of Trust (HBK1) generated in Chapter 6.
 
 The certificate generation utility uses the configuration file:
 
-```bash
+```text
 ./am_config/am_oem_root_cert_hbk1.cfg
 ```
 
@@ -1103,12 +1144,10 @@ The generated files are:
 
 | File | Description |
 | --- | --- |
-| am_cert_key_util_output/oem_root_cert_hbk1.bin | Binary OEM Root Certificate |
-| am_cert_key_util_output/oem_root_cert_hbk1_Cert.txt | Text representation of the certificate |
+| `am_cert_key_util_output/oem_root_cert_hbk1.bin` | Binary OEM Root Certificate |
+| `am_cert_key_util_output/oem_root_cert_hbk1_Cert.txt` | Text representation of the certificate |
 
 The binary certificate will subsequently be installed in the designated MRAM certificate region.
-
-
 
 ### 7.3. Generate the OEM Key Certificate
 
@@ -1116,7 +1155,7 @@ The OEM Key Certificate authenticates the public key used for signing the OEM Co
 
 It is generated using the same OEM RSA key hierarchy and the following configuration file:
 
-```bash
+```text
 ./am_config/am_oem_key_cert.cfg
 ```
 
@@ -1132,12 +1171,10 @@ The generated files are:
 
 | File | Description |
 | --- | --- |
-| am_cert_key_util_output/oem_key_cert.bin | Binary OEM Key Certificate |
-| am_cert_key_util_output/oem_key_cert_Cert.txt | Text representation of the certificate |
+| `am_cert_key_util_output/oem_key_cert.bin` | Binary OEM Key Certificate |
+| `am_cert_key_util_output/oem_key_cert_Cert.txt` | Text representation of the certificate |
 
 The OEM Key Certificate forms the second level of the authentication chain.
-
-
 
 ### 7.4. Configure the OEM Content Certificate
 
@@ -1145,13 +1182,13 @@ The OEM Content Certificate authenticates the application image and specifies it
 
 The generator uses the following configuration file:
 
-```bash
+```text
 ./am_config/am_oem_cnt_cert.cfg
 ```
 
 The application image information is provided through:
 
-```bash
+```text
 ./inputData/images_table.tbl
 ```
 
@@ -1161,9 +1198,9 @@ The following parameters must be consistent with the selected application image 
 
 | Parameter | Value / Requirement |
 | --- | --- |
-| ImageName | ./inputData/main_firmware_image.bin |
-| RAMloadAdd | 0x00018000 |
-| flashStoreAdd | 0xFFFFFFFF |
+| ImageName | `./inputData/main_firmware_image.bin` |
+| RAMloadAdd | `0x00018000` |
+| flashStoreAdd | `0xFFFFFFFF` |
 | Maxsize | Not greater than 0x000E8000 and not smaller than the application image |
 | Enc-Scheme | 0 — plaintext image in MRAM |
 | WriteProtect | According to the selected firmware protection policy |
@@ -1172,13 +1209,11 @@ The following parameters must be consistent with the selected application image 
 
 For this procedure, the application is executed directly from its installed MRAM location.
 
-If image write protection is enabled, the Secure Bootloader applies protection at 16 KB granularity.
+If image write protection is enabled, the Secure Bootloader applies protection at 16 KiB granularity.
 
 If copy protection is enabled, the application must be built accordingly. In particular, literal data in protected executable regions may cause execution failures.
 
 The configuration should preserve the selected firmware update strategy, including the ability to install authenticated firmware updates.
-
-
 
 ### 7.5. Generate the OEM Content Certificate
 
@@ -1196,30 +1231,28 @@ The generated files are:
 
 | File | Description |
 | --- | --- |
-| am_cert_content_util_output/content_cert.bin | Binary OEM Content Certificate |
-| am_cert_content_util_output/content_cert_Cert.txt | Text representation of the certificate |
+| `am_cert_content_util_output/content_cert.bin` | Binary OEM Content Certificate |
+| `am_cert_content_util_output/content_cert_Cert.txt` | Text representation of the certificate |
 
 The generated Content Certificate is associated with the application image specified in images_table.tbl.
 
 The binary Content Certificate will also be included in the Secure OTA package prepared in a subsequent chapter.
 
-
-
 ### 7.6. Certificate Chain Memory Allocation
 
 The three certificates will be installed in dedicated MRAM regions, according to the memory map defined in Table 1.
 
-Each certificate occupies an independently allocated 16 KB MRAM protection region.
+Each certificate occupies an independently allocated 16 KiB MRAM protection region.
 
 | Certificate | Start Address | End Address |
 | --- | --- | --- |
-| OEM Root Certificate | 0x001F0000 | 0x001F3FFF |
-| OEM Key Certificate | 0x001F4000 | 0x001F7FFF |
-| OEM Content Certificate | 0x001F8000 | 0x001FBFFF |
+| OEM Root Certificate | `0x001F0000` | `0x001F3FFF` |
+| OEM Key Certificate | `0x001F4000` | `0x001F7FFF` |
+| OEM Content Certificate | `0x001F8000` | `0x001FBFFF` |
 
 The certificate pointer table is located at:
 
-```bash
+```text
 0x001EC000
 ```
 
@@ -1227,17 +1260,15 @@ It contains three consecutive 32-bit addresses, stored in little-endian format:
 
 | Offset | Certificate | Address |
 | --- | --- | --- |
-| 0x00 | OEM Root Certificate | 0x001F0000 |
-| 0x04 | OEM Key Certificate | 0x001F4000 |
-| 0x08 | OEM Content Certificate | 0x001F8000 |
+| `0x00` | OEM Root Certificate | `0x001F0000` |
+| `0x04` | OEM Key Certificate | `0x001F4000` |
+| `0x08` | OEM Content Certificate | `0x001F8000` |
 
 The certificate chain pointer in INFO0 will reference this table.
 
 The remaining MRAM region starting at 0x001FC000 is reserved for the Secure Debug Certificate.
 
 The certificate pointer table, INFO0 image, and MRAM installation procedure will be prepared in the subsequent provisioning chapters.
-
-
 
 ### 7.7. Verify Generated Certificate Files
 
@@ -1247,17 +1278,15 @@ Verify that all three binary certificate files have been generated:
 ls -l ./am_cert_key_util_output/oem_root_cert_hbk1.bin ./am_cert_key_util_output/oem_key_cert.bin ./am_cert_content_util_output/content_cert.bin
 ```
 
-Each certificate must fit within its allocated 16 KB MRAM region.
+Each certificate must fit within its allocated 16 KiB MRAM region.
 
 Check the certificate file sizes:
 
-```bash
+```text
 wc -c ./am_cert_key_util_output/oem_root_cert_hbk1.bin ./am_cert_key_util_output/oem_key_cert.bin ./am_cert_content_util_output/content_cert.bin
 ```
 
 Each generated certificate must be nonempty and no larger than 16384 bytes.
-
-
 
 ### 7.8. Certificate Generation Summary
 
@@ -1265,9 +1294,9 @@ The following binary files are required for Secure Boot provisioning:
 
 | File | Target MRAM Address |
 | --- | --- |
-| oem_root_cert_hbk1.bin | 0x001F0000 |
-| oem_key_cert.bin | 0x001F4000 |
-| content_cert.bin | 0x001F8000 |
+| `oem_root_cert_hbk1.bin` | `0x001F0000` |
+| `oem_key_cert.bin` | `0x001F4000` |
+| `content_cert.bin` | `0x001F8000` |
 
 The three certificates establish the OEM authentication chain required by the Apollo4 Plus Secure Bootloader.
 
@@ -1275,19 +1304,15 @@ Their corresponding addresses will be stored in the certificate pointer table, a
 
 The next chapter describes the preparation of the Secure OTA firmware package.
 
-
-
 ## 8. Secure OTA Firmware Package Generation
 
 The Apollo4 Plus Secure Bootloader (SBL) supports authenticated and encrypted firmware update packages.
 
 For this procedure, the firmware update package will contain the application image and its corresponding OEM Content Certificate generated in Chapter 7.
 
-The package is prepared using the AmbiqSuite SDK R4.5.0 create_cust_image_blob.py utility.
+The package is prepared using the AmbiqSuite SDK R4.5.0 `create_cust_image_blob.py` utility.
 
 The resulting binary will be staged in MRAM and subsequently processed by the Secure Bootloader.
-
-
 
 ### 8.1. Create the OTA Working Directory
 
@@ -1307,15 +1332,13 @@ The directory will contain the following files:
 
 | File | Description |
 | --- | --- |
-| keys.ini | RSA and AES key configuration |
-| firmware_ota.ini | Secure firmware package configuration |
-| main_firmware_ota.bin | Generated Secure OTA package |
-
-
+| `keys.ini` | RSA and AES key configuration |
+| `firmware_ota.ini` | Secure firmware package configuration |
+| `main_firmware_ota.bin` | Generated Secure OTA package |
 
 ### 8.2. Create the Key Configuration File
 
-The keys.ini file specifies the cryptographic keys used for firmware authentication and encryption.
+The `keys.ini` file specifies the cryptographic keys used for firmware authentication and encryption.
 
 The RSA keys must correspond to the OEM certificate chain generated in Chapter 7.
 
@@ -1361,11 +1384,9 @@ Save the file.
 
 The key configuration uses the OEM key set restored in Chapter 6.
 
-
-
 ### 8.3. Create the Secure Firmware OTA Configuration
 
-The firmware_ota.ini file defines the firmware image, destination address, cryptographic algorithms, Content Certificate, and generated output file.
+The `firmware_ota.ini` file defines the firmware image, destination address, cryptographic algorithms, Content Certificate, and generated output file.
 
 Create the configuration file:
 
@@ -1404,21 +1425,19 @@ Save the file.
 
 The configuration parameters are described below.
 
-
 | Parameter | Value | Description |
-|-----------|-------|-------------|
-| `chip` | `apollo4b` | Apollo4 Blue/Plus tool configuration |
+| --- | --- | --- |
+| chip | apollo4b | Apollo4 Blue/Plus tool configuration |
 | `app_file` | `main_firmware_image.bin` | Application firmware |
 | `load_address` | `0x00018000` | Application destination address |
 | `enc_algo` | `0x1` | AES-128 CTR encryption |
 | `auth_algo` | `0x1` | RSA authentication |
 | `auth_key` | `0x2` | OEM Content Certificate signing key |
 | `kek_index` | `0x80` | First OTP key-bank AES key |
-| `image_type` | `secure-firmware` | Authenticated firmware image |
-| `ota` | `0x1` | Firmware update package |
+| `image_type` | secure-firmware | Authenticated firmware image |
+| ota | `0x1` | Firmware update package |
 | `sbl_ota` | `0x0` | Customer firmware update |
-| `certificate` | `content_cert.bin` | Corresponding OEM Content Certificate |
-
+| certificate | `content_cert.bin` | Corresponding OEM Content Certificate |
 
 The load_address parameter specifies where the application will be installed after successful authentication and decryption.
 
@@ -1426,13 +1445,11 @@ It does not specify the temporary OTA staging address.
 
 The OEM Content Certificate must correspond to the application binary included in this package.
 
-
-
 ### 8.4. Generate the Secure OTA Package
 
 Remain in the provisioning working directory:
 
-```bash
+```text
 ~/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov
 ```
 
@@ -1446,15 +1463,13 @@ The utility processes the application firmware and its Content Certificate using
 
 The generated output file is:
 
-```bash
+```text
 ./amota/main_firmware_ota.bin
 ```
 
 This file is the Secure OTA image that will be staged in MRAM.
 
 The package includes the metadata and cryptographic information required by the Secure Bootloader to authenticate and process the firmware update.
-
-
 
 ### 8.5. Verify the Generated Package
 
@@ -1476,8 +1491,8 @@ According to Table 1, the staging area is:
 
 | Parameter | Address / Size |
 | --- | --- |
-| OTA staging start | 0x00104000 |
-| OTA staging end | 0x001EBFFF |
+| OTA staging start | `0x00104000` |
+| OTA staging end | `0x001EBFFF` |
 | Available capacity | 0x000E8000 (928 KiB) |
 
 Check the package size against this limit:
@@ -1488,25 +1503,23 @@ test "$(stat -c %s ./amota/main_firmware_ota.bin)" -le $((0xE8000)) && echo "OTA
 
 The Secure OTA package contains additional metadata, authentication information, and the OEM Content Certificate. Therefore, the maximum application image size that fits in the OTA staging area is smaller than the full 928 KiB application region.
 
-
-
 ### 8.6. Secure OTA Package Placement
 
 The generated Secure OTA package will be programmed into MRAM at:
 
-```bash
+```text
 0x00104000
 ```
 
 The OTA descriptor will be stored separately at:
 
-```bash
+```text
 0x00100000
 ```
 
 The destination address for the authenticated application is:
 
-```bash
+```text
 0x00018000
 ```
 
@@ -1514,276 +1527,15 @@ These addresses serve different purposes:
 
 | Address | Purpose |
 | --- | --- |
-| 0x00018000 | Installed application firmware |
-| 0x00100000 | OTA descriptor |
-| 0x00104000 | Temporary Secure OTA package |
+| `0x00018000` | Installed application firmware |
+| `0x00100000` | OTA descriptor |
+| `0x00104000` | Temporary Secure OTA package |
 
 During the provisioning sequence, the Secure OTA package will be staged in MRAM before the device transitions to Secure Enabled LCS.
 
 Following provisioning and reset, the Secure Bootloader will process the OTA descriptor, authenticate and decrypt the update package, and install the application firmware together with its corresponding Content Certificate.
 
 The installed application will execute from its designated MRAM region.
-
-
-
-### 8.7. Secure OTA Package Summary
-
-The resulting file:
-
-```bash
-./amota/main_firmware_ota.bin
-```
-
-contains the encrypted and authenticated firmware update package prepared for the Apollo4 Plus Secure Bootloader.
-
-The generated package uses the OEM cryptographic key hierarchy and Content Certificate prepared in the preceding chapters.
-
-The below function can be used to verify the certificate chain and OTA inputs. The function performs host-side cryptographic verification of the OEM certificate chain, firmware integrity, and Secure OTA configuration. It also checks the generated OTA package size. It does not access or modify the target device, nor does it decrypt or authenticate the generated OTA package itself.
-
-Copy the entire code block below and paste it into the Ubuntu terminal using Ctrl+Shift+V. Press Enter to execute the function.
-
-```bash
-apollo4_verify_crypto() (
-    cd "$HOME/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov" || return 1
-
-    python3 - <<'PY'
-import hashlib
-import struct
-import sys
-from pathlib import Path
-from configparser import ConfigParser
-from Crypto.PublicKey import RSA
-from Crypto.Hash import SHA256
-from Crypto.Signature import pss
-
-BASE = Path.cwd()
-CERT = BASE / "oem_tools_pkg/cert_utils/cert_gen_utils"
-ASSET = BASE / "oem_tools_pkg/oem_asset_prov_utils/oem_asset_package"
-
-def check(condition, message):
-    if not condition:
-        raise ValueError(message)
-    print("[PASS]", message)
-
-def load(path):
-    check(path.is_file() and path.stat().st_size > 0,
-          f"File available: {path.name}")
-    return path.read_bytes()
-
-def ini(path):
-    cfg = ConfigParser(interpolation=None)
-    check(bool(cfg.read(path)), f"Configuration: {path.name}")
-    return cfg
-
-def swap32(data):
-    return b"".join(data[i:i+4][::-1]
-                    for i in range(0, len(data), 4))
-
-def digest_matches(value, data):
-    digest = hashlib.sha256(data).digest()
-    versions = (digest, digest[::-1],
-                swap32(digest), swap32(digest)[::-1])
-    return any(value == v for v in versions)
-
-def load_key(cfg, section):
-    pem = BASE / cfg.get(section, "filename")
-    pwd = BASE / cfg.get(section, "passfile")
-    password = load(pwd).strip()
-    key = RSA.import_key(load(pem), passphrase=password)
-    check(key.has_private(), f"{section}: private key")
-    return key
-
-def read_cert(path, magic, private_key, trailer=0):
-    data = load(path)
-    check(len(data) >= 16 + 404 + 384 + trailer,
-          f"{path.name}: certificate length")
-
-    header = struct.unpack_from("<4I", data)
-    check(header[0] == magic, f"{path.name}: certificate type")
-
-    signed_size = header[2] * 4
-    check(signed_size + 384 + trailer == len(data),
-          f"{path.name}: signed size")
-
-    modulus = data[16:400]
-    expected = private_key.n.to_bytes(384, "big")
-    check(modulus in (expected, swap32(expected),
-                      expected[::-1], swap32(expected)[::-1]),
-          f"{path.name}: RSA modulus matches OEM key")
-
-    signature = data[signed_size:signed_size+384]
-    digest = SHA256.new(data[:signed_size])
-    verified = False
-
-    for candidate in (signature, signature[::-1],
-                      swap32(signature), swap32(signature)[::-1]):
-        try:
-            pss.new(private_key.publickey(), salt_bytes=32).verify(
-                digest, candidate)
-            verified = True
-            break
-        except (ValueError, TypeError):
-            pass
-
-    check(verified, f"{path.name}: RSA-PSS/SHA-256 signature")
-    return data
-
-try:
-    print("=== Apollo4 Plus Cryptographic Verification ===")
-
-    keys = ini(BASE / "amota/keys.ini")
-    fwcfg = ini(BASE / "amota/firmware_ota.ini")
-
-    root_key = load_key(keys, "Root Key")
-    key_key = load_key(keys, "Key Cert Key")
-    content_key = load_key(keys, "Content Cert Key")
-
-    root = read_cert(
-        CERT / "am_cert_key_util_output/oem_root_cert_hbk1.bin",
-        0x53426B63, root_key)
-
-    key = read_cert(
-        CERT / "am_cert_key_util_output/oem_key_cert.bin",
-        0x53426B63, key_key)
-
-    content = read_cert(
-        CERT / "am_cert_content_util_output/content_cert.bin",
-        0x53426363, content_key, trailer=8)
-
-    check(digest_matches(root[424:456], key[16:420]),
-          "Root -> Key public-key hash")
-
-    check(digest_matches(key[424:456], content[16:420]),
-          "Key -> Content public-key hash")
-
-    versions = [
-        struct.unpack_from("<I", c, 420)[0]
-        for c in (root, key, content)
-    ]
-    check(len(set(versions)) == 1,
-          "Certificate software versions agree")
-
-    hbk = load(
-        BASE / "oem_tools_pkg/cert_utils/am_hbk_gen/"
-               "hbk_gen_util_outPut/hbkPubKeyHash_bin.bin")
-
-    root_hashes = [
-        hashlib.sha256(root[16:420]).digest(),
-        hashlib.sha256(root[16:400]).digest()
-    ]
-    hbk_ok = any(
-        hbk in (
-            d[:len(hbk)], d[-len(hbk):],
-            d[:len(hbk)][::-1], d[-len(hbk):][::-1]
-        )
-        for d in root_hashes
-    )
-    if hbk_ok:
-        print("[PASS] HBK1 matches OEM Root public-key hash")
-    else:
-        print("[WARN] HBK1 truncation/format not independently confirmed")
-
-    image_table = CERT / "inputData/images_table.tbl"
-    entries = [
-        line.split() for line in image_table.read_text().splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
-    check(len(entries) == 1 and len(entries[0]) == 8,
-          "Single-image certificate table")
-
-    entry = entries[0]
-    firmware_path = (CERT / entry[0]).resolve()
-    firmware = load(firmware_path)
-
-    check(int(entry[1], 0) == 0x18000,
-          "Image table load address")
-    check(int(entry[2], 0) == 0xFFFFFFFF,
-          "Image table flash storage address")
-    check(int(entry[3], 0) == 0xE8000,
-          "Image table maximum size")
-    check(all(int(x, 0) == 0 for x in entry[4:]),
-          "Image table security flags")
-    check(len(firmware) <= 0xE8000,
-          "Application fits MRAM region")
-
-    image_hash = content[432:464]
-    image_addr, image_max, image_flags = struct.unpack_from(
-        "<III", content, 464)
-
-    check(digest_matches(image_hash, firmware),
-          "Firmware SHA-256 matches Content Certificate")
-    check(image_addr == 0x18000,
-          "Content Certificate image address")
-    check(image_max == 0xE8000,
-          "Content Certificate maximum size")
-    check(image_flags == 0,
-          "Content Certificate image flags")
-
-    signed_size = struct.unpack_from("<I", content, 8)[0] * 4
-    actual_size = struct.unpack_from(
-        "<I", content, signed_size + 384 + 4)[0]
-    check(actual_size == len(firmware),
-          "Content Certificate actual image size")
-
-    s = "Settings"
-    app_file = (BASE / fwcfg.get(s, "app_file")).resolve()
-    cert_file = (BASE / fwcfg.get(s, "certificate")).resolve()
-    key_table = (BASE / fwcfg.get(s, "key_table")).resolve()
-
-    check(app_file == firmware_path,
-          "OTA references certified firmware")
-    check(cert_file == (
-        CERT / "am_cert_content_util_output/content_cert.bin").resolve(),
-        "OTA references generated Content Certificate")
-    check(key_table == (BASE / "amota/keys.ini").resolve(),
-          "OTA references OEM key table")
-
-    expected = {
-        "chip": "apollo4b",
-        "image_type": "secure-firmware"
-    }
-    for name, value in expected.items():
-        check(fwcfg.get(s, name) == value,
-              f"OTA {name}")
-
-    numeric = {
-        "load_address": 0x18000,
-        "enc_algo": 1,
-        "auth_algo": 1,
-        "auth_key": 2,
-        "kek_index": 0x80,
-        "ota": 1,
-        "sbl_ota": 0
-    }
-    for name, value in numeric.items():
-        check(int(fwcfg.get(s, name), 0) == value,
-              f"OTA {name}")
-
-    for name in ("kcp", "kce", "kb0", "kb1", "kb2", "kb3"):
-        path = BASE / keys.get("Symmetric Keys", name)
-        data = load(path)
-        check(len(data) >= 16,
-              f"{name}: AES key material available")
-
-    ota_path = BASE / fwcfg.get(s, "output")
-    ota = load(ota_path)
-    check(0 < len(ota) <= 0xE8000,
-          "Secure OTA package fits staging MRAM")
-
-    print()
-    print("Certificate-chain and host-input checks: PASS")
-
-except Exception as exc:
-    print("[FAIL]", exc)
-    sys.exit(1)
-PY
-)
-apollo4_verify_crypto
-```
-
-The next chapter describes the generation of INFO0, the certificate pointer table, and the OTA descriptor required for device provisioning.
-
-
 
 ## 9. INFO0 and Secure Boot Metadata Generation
 
@@ -1793,35 +1545,27 @@ The memory addresses and binary metadata are based on the MRAM organization defi
 
 All generated files will be used during the device provisioning procedure.
 
-
-
 ### 9.1. Generate the INFO0 Configuration Image
 
 INFO0 contains the device configuration parameters used by the Ambiq Secure Bootloader, including:
 
 - Secure Boot configuration and application start address.
-
 - Wired update interface configuration.
-
 - UART pin assignments and communication parameters.
-
 - Boot override configuration.
-
 - OEM Certificate Chain Pointer Table address.
-
 - Secure Debug Certificate address.
-
 - Wired update timeout.
 
 The INFO0 image is generated using the AmbiqSuite SDK R4.5.0 utility:
 
-```bash
+```text
 create_info0.py
 ```
 
 Remain in the provisioning working directory:
 
-```bash
+```text
 ~/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov
 ```
 
@@ -1833,7 +1577,7 @@ python3 ./create_info0.py --valid 1 --u0 0x1C200C0 --u1 0xFFFF3C2F --u2 0x4 --u3
 
 The generated binary file is:
 
-```bash
+```text
 ./info0.bin
 ```
 
@@ -1842,20 +1586,20 @@ The following parameters establish the memory locations required by this procedu
 | Parameter | Value | Description |
 | --- | --- | --- |
 | valid | 1 | Marks the INFO0 configuration as valid. |
-| u0 | 0x01C200C0 | UART configuration word 0. Specifies 115200 baud and the selected UART communication settings. |
-| u1 | 0xFFFF3C2F | UART configuration word 1. Selects GPIO47 (RX) and GPIO60 (TX); unused hardware flow-control pins are set to 0xFF. |
-| u2 | 0x4 | UART RX pin function selection (GPIO47, function 4). |
-| u3 | 0x4 | UART TX pin function selection (GPIO60, function 4). |
-| u4 | 0x0 | Additional UART configuration word 4, set to zero. |
-| u5 | 0x0 | Additional UART configuration word 5, set to zero. |
-| main | 0x00018000 | Main application start address in MRAM. |
+| u0 | `0x01C200C0` | UART configuration word 0. Specifies 115200 baud and the selected UART communication settings. |
+| u1 | `0xFFFF3C2F` | UART configuration word 1. Selects GPIO47 (RX) and GPIO60 (TX); unused hardware flow-control pins are set to 0xFF. |
+| u2 | `0x4` | UART RX pin function selection (GPIO47, function 4). |
+| u3 | `0x4` | UART TX pin function selection (GPIO60, function 4). |
+| u4 | `0x0` | Additional UART configuration word 4, set to zero. |
+| u5 | `0x0` | Additional UART configuration word 5, set to zero. |
+| main | `0x00018000` | Main application start address in MRAM. |
 | version | 1 | INFO0 configuration version. |
 | wTO | 5000 | Wired update interface timeout in milliseconds (5 seconds). |
-| sdcert | 0x001FC000 | Secure Debug Certificate location in MRAM. |
-| cchain | 0x001EC000 | OEM Certificate Chain Pointer Table location in MRAM. |
+| sdcert | `0x001FC000` | Secure Debug Certificate location in MRAM. |
+| cchain | `0x001EC000` | OEM Certificate Chain Pointer Table location in MRAM. |
 | info0 | info0 | Output filename prefix. The utility generates info0.bin. |
 
-The u0 through u5 parameters configure the wired bootloader interface and associated device settings.
+The `u0` through `u5` parameters configure the wired bootloader interface and associated device settings.
 
 Their values correspond to the selected UART and Boot Override configuration.
 
@@ -1871,9 +1615,7 @@ Check the file size:
 stat -c '%n: %s bytes' ./info0.bin
 ```
 
-The expected INFO0 image size is 2048 bytes.
-
-
+The expected `INFO0` image size is 2048 bytes.
 
 ### 9.2. Generate the Certificate Chain Pointer Table
 
@@ -1881,7 +1623,7 @@ The OEM Certificate Chain Pointer Table contains the MRAM addresses of the three
 
 The table is located at:
 
-```bash
+```text
 0x001EC000
 ```
 
@@ -1889,9 +1631,9 @@ It contains three consecutive 32-bit addresses in little-endian format.
 
 | Offset | Certificate | Address |
 | --- | --- | --- |
-| 0x00 | OEM Root Certificate | 0x001F0000 |
-| 0x04 | OEM Key Certificate | 0x001F4000 |
-| 0x08 | OEM Content Certificate | 0x001F8000 |
+| `0x00` | OEM Root Certificate | `0x001F0000` |
+| `0x04` | OEM Key Certificate | `0x001F4000` |
+| `0x08` | OEM Content Certificate | `0x001F8000` |
 
 The pointer table is generated as a binary file using Python.
 
@@ -1905,7 +1647,7 @@ python3 -c "from pathlib import Path; import struct; Path('amota/cert_pointers.b
 
 The generated file is:
 
-```bash
+```text
 ./amota/cert_pointers.bin
 ```
 
@@ -1927,21 +1669,19 @@ The three addresses must correspond to the certificate locations defined in Tabl
 
 The INFO0 configuration generated in Section 9.1 references this table through the cchain parameter.
 
-
-
 ### 9.3. Generate the OTA Descriptor
 
 The OTA Descriptor provides the information required by the Ambiq Secure Bootloader to locate and process the staged firmware update package.
 
 According to the memory map defined in Table 1, the OTA Descriptor is stored at:
 
-```bash
+```text
 0x00100000
 ```
 
 The Secure OTA package generated in Chapter 8 is stored separately at:
 
-```bash
+```text
 0x00104000
 ```
 
@@ -1949,8 +1689,8 @@ The descriptor consists of two 32-bit words stored in little-endian format.
 
 | Offset | Value | Description |
 | --- | --- | --- |
-| 0x00 | 0x00104003 | OTA package address with SBL control bits |
-| 0x04 | 0xFFFFFFFF | Second descriptor word |
+| `0x00` | `0x00104003` | OTA package address with SBL control bits |
+| `0x04` | `0xFFFFFFFF` | Second descriptor word |
 
 Generate the descriptor binary.
 
@@ -1964,7 +1704,7 @@ python3 -c "from pathlib import Path; import struct; Path('amota/ota_descriptor.
 
 The generated file is:
 
-```bash
+```text
 ./amota/ota_descriptor.bin
 ```
 
@@ -1982,9 +1722,7 @@ Display the binary contents:
 xxd -g4 -e ./amota/ota_descriptor.bin
 ```
 
-The descriptor must reference the Secure OTA package stored at 0x00104000.
-
-
+The descriptor must reference the Secure OTA package stored at `0x00104000`.
 
 ## 10. OEM Provisioning and Transition to Secure LCS
 
@@ -1993,8 +1731,6 @@ This chapter describes the OEM provisioning procedure used to transition an Apol
 All required cryptographic assets, OEM certificates, INFO0 configuration, Secure OTA package, and binary metadata have been prepared in the preceding chapters.
 
 The provisioning procedure uses a single SEGGER J-Link Commander script to install the security-related data, execute the Ambiq OEM Provisioning Tool (OPT), and initiate the transition to Secure Enabled LCS.
-
-
 
 ### 10.1. Single-Pass J-Link Provisioning Script
 
@@ -2024,8 +1760,10 @@ usb
 device AMAP42KP-KBR
 si SWD
 speed 4000
-con
 eoe 1
+r
+sleep 10
+con
 h
 
 //
@@ -2036,16 +1774,7 @@ loadbin ./info0.bin 0x10001000 noreset
 verifybin ./info0.bin 0x10001000
 
 //
-// STEP 2 - Configure Boot Override
-//
-
-w4 0x400C3850 0x00000112
-w4 0x400C3854 0x00000001
-mem32 0x400C3850 1
-mem32 0x400C3854 1
-
-//
-// STEP 3 - Program INFO0 using Boot ROM
+// STEP 2 - Program INFO0 using Boot ROM
 //
 
 wreg MSP, 0x10000100
@@ -2054,10 +1783,10 @@ w4 0x10000000 0x00000000 0x00000200 0xD894E09E 0xFFFFFFFF
 g
 sleep 250
 h
-mem32 0x1000000C 1
+mem32 0x1000000C 1 //Expected value: 0x00000000
 
 //
-// STEP 4 - Install OEM Certificate Chain
+// STEP 3 - Install OEM Certificate Chain
 //
 
 loadbin ./oem_tools_pkg/cert_utils/cert_gen_utils/am_cert_key_util_output/oem_root_cert_hbk1.bin 0x001F0000 noreset
@@ -2066,49 +1795,43 @@ loadbin ./oem_tools_pkg/cert_utils/cert_gen_utils/am_cert_content_util_output/co
 loadbin ./amota/cert_pointers.bin 0x001EC000 noreset
 
 //
-// STEP 5 - Stage Secure OTA Package and Descriptor
+// STEP 4 - Stage Secure OTA Package and Descriptor
 //
 
 loadbin ./amota/main_firmware_ota.bin 0x00104000 noreset
 loadbin ./amota/ota_descriptor.bin 0x00100000 noreset
 
 //
-// STEP 6 - Verify Programmed MRAM Contents
+// STEP 5 - Verify Programmed MRAM Contents
 //
 
 verifybin ./oem_tools_pkg/cert_utils/cert_gen_utils/am_cert_key_util_output/oem_root_cert_hbk1.bin 0x001F0000
 verifybin ./oem_tools_pkg/cert_utils/cert_gen_utils/am_cert_key_util_output/oem_key_cert.bin 0x001F4000
 verifybin ./oem_tools_pkg/cert_utils/cert_gen_utils/am_cert_content_util_output/content_cert.bin 0x001F8000
-verifybin ./amota/cert_pointers.bin 0x001EqcC000
+verifybin ./amota/cert_pointers.bin 0x001EC000
 verifybin ./amota/main_firmware_ota.bin 0x00104000
 verifybin ./amota/ota_descriptor.bin 0x00100000
 
 //
-// STEP 7 - Load OEM Provisioning Assets into SRAM
+// STEP 6 - Load OEM Provisioning Assets into SRAM
 //
 
 loadbin ./oem_tools_pkg/oem_asset_prov_utils/oem_asset_package/dmpu_prov_data_blob.bin 0x10037000 noreset
 loadbin ./oem_tools_pkg/oem_prov_tool/opt_image_pkg.bin 0x10030000 noreset
 
 //
-// STEP 8 - Verify SRAM Contents
+// STEP 7 - Verify SRAM Contents
 //
 
 verifybin ./oem_tools_pkg/oem_asset_prov_utils/oem_asset_package/dmpu_prov_data_blob.bin 0x10037000
 verifybin ./oem_tools_pkg/oem_prov_tool/opt_image_pkg.bin 0x10030000
 
 //
-// STEP 9 - Activate OTA and Initiate Provisioning
+// STEP 8 - Activate OTA and Initiate Provisioning
 //
 
 w4 0x40020264 0x00100001
-mem32 0x40020264 1
-
-//
-// STEP 10 - Enable Secure Boot and Secure Boot on Reset in DM LCS
-//
-w4 0x400C209C 0x20000200
-mem32 0x400C209C 1
+mem32 0x40020264 1  //Expected value: 0x00100001
 
 exec SetRestartOnClose = 0
 w4 0x40000008 0x000000D4
@@ -2116,79 +1839,15 @@ sleep 1000
 exit
 ```
 
-#### Register Readback and Verification
+### 10.2. Register Readback and Verification
 
-The J-Link provisioning script uses mem32 commands to read back selected registers and operation status values after programming. These readbacks provide diagnostic information in the J-Link execution log but are not automatically compared against expected values.
+The J-Link provisioning script uses `mem32` commands to read back selected registers and operation status values after programming. These readbacks provide diagnostic information in the J-Link execution log but are not automatically compared against expected values.
 
-The verifybin commands perform binary comparisons of the programmed memory contents, while eoe 1 terminates script execution if a J-Link command reports an error.
-
-> [!NOTE]
-> **Important:** The script does not automatically validate the values returned by mem32. In particular, the Secure Boot configuration stored in OTP_SECURITY must be reviewed to confirm that the required enable bits have been programmed.
+The `verifybin` commands perform binary comparisons of the programmed memory contents, while `eoe 1` terminates script execution if a J-Link command reports an error.
 
 For automated production provisioning, additional validation should be implemented to prevent the final lifecycle transition if a critical security configuration check fails.
 
-#### Boot Override Configuration
-
-Step 2 of the above script configures the Boot Override mechanism and wired update interface:
-
-| Register | Value | Description |
-| --- | --- | --- |
-| 0x400C3850 | 0x00000112 | Configures Boot Override using GPIO18 (0x12), active LOW. |
-| 0x400C3854 | 0x00000001 | Enables UART0 as the wired update interface. |
-
-When GPIO18 is held LOW during reset, the Secure Bootloader enters its wired update mode instead of proceeding with the normal application boot sequence.
-
-This mechanism provides access to the Secure Bootloader independently of the customer application. These settings are distinct from the UART pin assignments and communication parameters stored in INFO0.
-
-#### INFO0 Programming
-
-Step 3 invokes the device Boot ROM procedure to program the INFO0 configuration image previously loaded into SRAM.
-
-The sequence initializes the stack pointer, selects the Boot ROM entry point, prepares the operation parameters, and executes the corresponding ROM routine.
-
-The final mem32 command reads the operation status.
-
-#### Certificate and Secure OTA Installation
-
-Steps 4 and 5 install the OEM Certificate Chain, Certificate Chain Pointer Table, Secure OTA package, and OTA Descriptor into their designated MRAM regions.
-
-All addresses correspond to the memory organization defined in Table 1.
-
-Step 6 uses verifybin commands to compare the programmed memory contents against the generated binary files.
-
-#### OEM Provisioning Tool
-
-Steps 7 and 8 load and verify the encrypted DMPU provisioning data and Ambiq OEM Provisioning Tool in SRAM.
-
-| Component | SRAM address |
-| --- | --- |
-| OEM Provisioning Tool | 0x10030000 |
-| DMPU Provisioning Data Blob | 0x10037000 |
-
-The OPT processes the encrypted provisioning data to establish the device security configuration and perform the required lifecycle transition.
-
-#### OTA Activation and Reset
-
-Step 9 configures the Secure Bootloader OTA pointer: 0x40020264
-
-The value references the OTA Descriptor at 0x00100000, with the corresponding control bit enabled.
-
-The final sequence:
-
-```bash
-exec SetRestartOnClose = 0
-w4 0x40000008 0x000000D4
-sleep 1000
-exit
-```
-
-disables automatic restart on J-Link connection closure and initiates a software power-on reset.
-
-This allows the device to continue the provisioning and Secure Boot sequence.
-
-
-
-### 10.2. Execute OEM Provisioning
+### 10.3. Execute OEM Provisioning
 
 Connect the Apollo4 Plus device to SEGGER J-Link through the SWD interface.
 
@@ -2216,15 +1875,13 @@ Following reset, the Secure Bootloader processes the staged Secure OTA package, 
 
 The application is installed at:
 
-```bash
+```text
 0x00018000
 ```
 
 Once the device has entered Secure Enabled LCS, unrestricted SWD debugging is disabled according to the programmed security policy.
 
-
-
-### 10.3. Verify Secure LCS and Secure Boot Configuration Using UART
+### 10.4. Verify Secure LCS and Secure Boot Configuration Using UART
 
 After completing OEM provisioning, verify the device security configuration using the Secure Bootloader UART wired interface.
 
@@ -2232,16 +1889,13 @@ The Boot Override mechanism allows communication with the Secure Bootloader inde
 
 The INFO0 configuration prepared in Chapter 9 specifies a wired update timeout of 5000 ms. The initial HELLO command must therefore be sent within this interval after the Secure Bootloader enters wired update mode.
 
-> [!NOTE]
-> **Note:** In Secure LCS, SWD and SWO access are disabled by default. Therefore, Secure Bootloader diagnostic output over SWO cannot be assumed to be available.
+**Note:** In Secure LCS, SWD and SWO access are disabled by default. Therefore, Secure Bootloader diagnostic output over SWO cannot be assumed to be available.
 
 The UART Boot Override interface provides access to device status and security configuration independently of the customer application.
 
 Verification of firmware authentication and execution requires an additional observation mechanism, such as application-level diagnostics or authorized debug access.
 
-
-
-#### 10.3.1. Connect the UART Interface
+#### 10.4.1. Connect the UART Interface
 
 Connect an external USB-to-UART adapter to the Apollo4 Plus board.
 
@@ -2249,10 +1903,10 @@ The UART interface uses the pin configuration defined in INFO0.
 
 | Signal | MCU pin | Connection |
 | --- | --- | --- |
-| UART0 RX | GPIO47 | USB-UART adapter TX |
-| UART0 TX | GPIO60 | USB-UART adapter RX |
+| UART0 RX | `GPIO47` | USB-UART adapter TX |
+| UART0 TX | `GPIO60` | USB-UART adapter RX |
 | Ground | GND | USB-UART adapter GND |
-| Boot Override | GPIO18 | Pull LOW during reset |
+| Boot Override | `GPIO18` | Pull LOW during reset |
 
 Use a USB-UART adapter compatible with the target GPIO voltage levels (1.8 V).
 
@@ -2269,9 +1923,7 @@ The UART communication parameters are:
 | Boot Override | GPIO18, active LOW |
 | Wired update timeout | 5000 ms |
 
-
-
-#### 10.3.2. Prepare the UART Communication
+#### 10.4.2. Prepare the UART Communication
 
 Activate the Python virtual environment:
 
@@ -2293,7 +1945,7 @@ python3 -m serial.tools.list_ports -v
 
 For the laboratory configuration described in this guide, the external FTDI adapter is connected through:
 
-```bash
+```text
 /dev/ttyUSB0
 ```
 
@@ -2311,20 +1963,18 @@ The command uses the following parameters:
 
 | Parameter | Value | Description |
 | --- | --- | --- |
-| -b | 115200 | UART baud rate |
-| -r | 0 | Disables software reset by the utility |
-| -o | 0xFFFFFFFF | No OTA descriptor address specified |
-| Serial port | /dev/ttyUSB0 | External USB-UART adapter |
+| `-b` | 115200 | UART baud rate |
+| `-r` | 0 | Disables software reset by the utility |
+| `-o` | `0xFFFFFFFF` | No OTA descriptor address specified |
+| Serial port | `/dev/ttyUSB0` | External USB-UART adapter |
 
 No firmware image is specified. The utility is used to establish communication with the Secure Bootloader and retrieve device status information.
 
-
-
-#### 10.3.3. Enter Boot Override Mode
+#### 10.4.3. Enter Boot Override Mode
 
 The INFO0 configuration specifies:
 
-```bash
+```text
 --wTO 5000
 ```
 
@@ -2333,22 +1983,16 @@ This configures a 5000 ms timeout for wired update communication.
 Perform the following procedure:
 
 1. Prepare the UART command in the Ubuntu terminal.
-
 2. Pull GPIO18 LOW to assert Boot Override.
-
 3. Reset the Apollo4 Plus device while GPIO18 remains LOW.
-
 4. Immediately execute the prepared UART command by pressing Enter.
-
 5. Confirm reception of the HELLO response and STATUS message.
 
 The initial HELLO message must reach the Secure Bootloader within the configured 5-second communication window. If communication is not established, repeat the Boot Override entry sequence.
 
+#### 10.4.4. Execute HELLO and STATUS Commands
 
-
-#### 10.3.4. Execute HELLO and STATUS Commands
-
-The uart_wired_update.py utility communicates with the Secure Bootloader using the Ambiq wired update protocol.
+The `uart_wired_update.py` utility communicates with the Secure Bootloader using the Ambiq wired update protocol.
 
 When the Secure Bootloader accepts the request, it responds with a STATUS message containing information about the bootloader, security configuration, and device identification.
 
@@ -2356,31 +2000,46 @@ A successful communication sequence produces:
 
 ```text
 Connecting with Apollo4 over serial port /dev/ttyUSB0...
-
 Sending Hello.
 Received response for Hello
 Received Status
-
-length = 0x88
-version = 0x56a80000
-Max Storage = 0x4fe30
-Status = 0x91ee32b7
-State = 0xa
-
-chipId0 = [device-specific value]
-chipId1 = [device-specific value]
-
-SDCert = 0x1fc000
-Resv = 0x0
-
+length =  0x88
+version =  0x56a80000
+Max Storage =  0x4fe30
+Status =  0x91ee32b7
+State =  0xa
+chipId0 =  0x5753dc06
+chipId1 =  0xc459aa8b
+SDCert =  0x1fc000
+Resv =  0x0
 SOCId =
-[eight device-specific 32-bit words]
-
+0xce585447
+0xb9486544
+0x4c9e7f5b
+0x947db39a
+0x2bbd2d73
+0x1e01101b
+0xa2c74272
+0x96288af6
 AMInfo =
-[device security information]
-```
-
+0x0
+0x222002a0
+0x49040000
+0x509
+0x8000
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
 Done.
+```
 
 The example illustrates the STATUS response format observed during laboratory verification. Device identifiers and security-related values may differ between devices and bootloader versions.
 
@@ -2394,15 +2053,12 @@ The response fields have the following meanings:
 | Status | Raw Secure Bootloader status field. |
 | State | Current Secure Bootloader protocol state. This is not the device Life Cycle State. |
 | chipId0, chipId1 | Device identification words. |
-| chipId1 | Device identification words. |
 | SDCert | Configured Secure Debug Certificate memory address. |
 | Resv | Reserved field. |
 | SOCId | Device-specific 256-bit System-on-Chip Identifier. |
 | AMInfo | Additional device and security configuration information. |
 
-
-
-#### 10.3.5. Verify the Reported Security Configuration
+#### 10.4.5. Verify the Reported Security Configuration
 
 The Secure Bootloader STATUS response provides information about the device configuration and identity.
 
@@ -2416,15 +2072,13 @@ Verify the following fields:
 | SOC-ID | Eight 32-bit words | Provides the 256-bit device identifier required for Secure Debug certificate generation. |
 | Communication result | Done. | Confirms successful completion of the UART utility. |
 
-The reported SDCert value identifies the configured storage location of the Secure Debug Certificate. It does not indicate that a certificate is already installed.
+The reported `SDCert` value identifies the configured storage location of the Secure Debug Certificate. It does not indicate that a certificate is already installed.
 
-Secure LCS indication: In the verified Apollo4 Plus provisioning flow, the device returned an unpopulated SOC-ID (0xFFFFFFFF) before the transition to Secure LCS. After provisioning, the UART STATUS response returned the device-specific 256-bit SOC-ID. This provides an additional indication that Secure Enabled LCS is active.
+**Secure LCS indication:** In the verified Apollo4 Plus provisioning flow, the device returned an unpopulated SOC-ID (0xFFFFFFFF) before the transition to Secure LCS. After provisioning, the UART STATUS response returned the device-specific 256-bit SOC-ID. This provides an indication that Secure Enabled LCS is active.
 
 Successful HELLO and STATUS communication confirms that the Secure Bootloader wired interface is operational. Firmware authentication and application execution are verified separately.
 
-
-
-#### 10.3.6. Retrieve and Record the Device SOC-ID
+#### 10.4.6. Retrieve and Record the Device SOC-ID
 
 The STATUS response contains the device-specific System-on-Chip Identifier (SOC-ID).
 
@@ -2444,13 +2098,17 @@ SOCId =
 0xXXXXXXXX
 ```
 
-The SOC-ID is required to generate the device-specific OEM Secure Debug Developer Certificate. The UART STATUS response should be saved to a local text file. Remain in the provisioning directory:
+The SOC-ID is required to generate the device-specific OEM Secure Debug Developer Certificate.
+
+The UART STATUS response should be saved to a local text file.
+
+Remain in the provisioning directory:
 
 ```bash
 cd "$HOME/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov"
 ```
 
-To capture the output automatically, use the following command during the UART communication procedure described in Step 3:
+To capture the output automatically, use the following command during the UART communication procedure:
 
 ```bash
 python3 uart_wired_update.py -b 115200 -r 0 -o 0xFFFFFFFF /dev/ttyUSB0 | tee ./amota/uart_status.log
@@ -2458,7 +2116,7 @@ python3 uart_wired_update.py -b 115200 -r 0 -o 0xFFFFFFFF /dev/ttyUSB0 | tee ./a
 
 The command saves the complete UART output to:
 
-```bash
+```text
 ./amota/uart_status.log
 ```
 
@@ -2466,7 +2124,7 @@ The saved log must contain the SOCId and AMInfo fields, with the eight SOC-ID wo
 
 The following function extracts the SOC-ID from the saved STATUS response and prepares the text file required for certificate generation.
 
-Copy the entire code block below and paste it into the Ubuntu terminal using Ctrl+Shift+V. Press Enter to execute the function.
+Copy the entire code block below and paste it into the Ubuntu terminal using **Ctrl+Shift+V**. Press **Enter** to execute the function.
 
 ```bash
 apollo4_extract_socid() {
@@ -2524,14 +2182,14 @@ apollo4_extract_socid
 
 Expected confirmation:
 
-```bash
+```text
 PASS: Eight 32-bit SOC-ID words extracted
 PASS: SOC-ID text file generated
 ```
 
 The generated file is:
 
-```bash
+```text
 ./oem_tools_pkg/cert_utils/cert_gen_utils/inputData/socid.txt
 ```
 
@@ -2539,7 +2197,7 @@ It contains eight hexadecimal words separated by colons, following the format us
 
 Data format:
 
-```bash
+```text
 0xXXXXXXXX : 0xXXXXXXXX : 0xXXXXXXXX : 0xXXXXXXXX : 0xXXXXXXXX : 0xXXXXXXXX : 0xXXXXXXXX : 0xXXXXXXXX
 ```
 
@@ -2551,7 +2209,7 @@ Change to the certificate generation directory:
 cd "$HOME/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov/oem_tools_pkg/cert_utils/cert_gen_utils"
 ```
 
-Use the socid_to_bin.py conversion utility from the Apollo4 Secure Debug certificate preparation procedure.
+Use the `socid_to_bin.py` conversion utility from the Apollo4 Secure Debug certificate preparation procedure.
 
 Execute:
 
@@ -2561,14 +2219,15 @@ python3 socid_to_bin.py ./inputData/socid.txt -o ./inputData/soc_id1.bin
 
 The generated output file is:
 
-```bash
+```text
 ./inputData/soc_id1.bin
 ```
 
 The conversion utility prepares the binary SOC-ID representation used by the OEM Debug Developer Certificate generator.
 
-> [!NOTE]
-> **Note:** If the utility socid_to_bin.py is missing in the AmbiqSuite_R4.5.0 it can be also obtained from AmbiqSuite_5.2.0 Apollo5 SDK.
+**Note**:
+
+If the utility `socid_to_bin.py` is missing in the AmbiqSuite_R4.5.0 it can be also obtained from AmbiqSuite_5.2.0 Apollo5 SDK.
 
 Check the file size:
 
@@ -2578,27 +2237,25 @@ stat -c '%n: %s bytes' ./inputData/soc_id1.bin
 
 The expected size is:
 
-```bash
+```text
 32 bytes
 ```
 
 The generated binary file is now available for the OEM Debug Developer Certificate generation procedure in Chapter 11.
 
-#### Preserve the Device Identification Record
+##### Preserve the Device Identification Record
 
 Keep the following files together with the device provisioning record:
 
 | File | Description |
 | --- | --- |
-| uart_status.log | Original Secure Bootloader UART STATUS output |
-| socid.txt | Extracted SOC-ID in hexadecimal text format |
-| soc_id1.bin | Binary SOC-ID input for Secure Debug certificate generation |
+| `uart_status.log` | Original Secure Bootloader UART STATUS output |
+| `socid.txt` | Extracted SOC-ID in hexadecimal text format |
+| `soc_id1.bin` | Binary SOC-ID input for Secure Debug certificate generation |
 
 The SOC-ID must be associated with the correct physical device.
 
 A Secure Debug Developer Certificate generated for another SOC-ID cannot authorize debugging of another device.
-
-
 
 ## 11. Secure Debug Certificate Generation and Installation
 
@@ -2606,23 +2263,17 @@ This chapter describes the generation and installation of a device-specific Secu
 
 Secure Debug allows selected debugging capabilities to be restored through authenticated certificates, according to the device security configuration.
 
-The procedure uses the OEM cryptographic keys prepared in Chapter 6 and the device SOC-ID obtained through the Secure Bootloader UART interface in Chapter 10.3.6.
+The procedure uses the OEM cryptographic keys prepared in Chapter 6 and the device SOC-ID obtained through the Secure Bootloader UART interface in Chapter 10.4.6.
 
 The Secure Debug Certificate is installed through the Secure Bootloader wired update interface, independently of the customer application.
-
-
 
 ### 11.1. Secure Debug Certificate Structure
 
 Apollo4 Plus supports a three-level Secure Debug Certificate chain consisting of:
 
-1. OEM Debug-Key Certificate — establishes authentication of the debug certificate hierarchy using the OEM Root of Trust.
-
-2. OEM Debug Enabler Certificate — defines the authorized Debug Control Unit (DCU) permissions and authenticates the Developer Certificate public key.
-
-3. OEM Debug Developer Certificate — specifies the requested debug permissions and binds the authorization to the device-specific SOC-ID.
-
-
+1. **OEM Debug-Key Certificate** — establishes authentication of the debug certificate hierarchy using the OEM Root of Trust.
+2. **OEM Debug Enabler Certificate** — defines the authorized Debug Control Unit (DCU) permissions and authenticates the Developer Certificate public key.
+3. **OEM Debug Developer Certificate** — specifies the requested debug permissions and binds the authorization to the device-specific SOC-ID.
 
 ### 11.2. Prepare the Certificate Generation Environment
 
@@ -2639,6 +2290,22 @@ export PATH="$HOME/ambiq-legacy/openssl-install/bin:$PATH"
 export LD_LIBRARY_PATH="$HOME/ambiq-legacy/openssl-install/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 ```
 
+Verify the environment:
+
+```bash
+python --version
+openssl version
+command -v openssl
+```
+
+Expected results:
+
+```text
+Python 3.10.12
+OpenSSL 1.0.2u  20 Dec 2019
+/home/<username>/ambiq-legacy/openssl-install/bin/openssl
+```
+
 Change to the certificate generation directory:
 
 ```bash
@@ -2649,21 +2316,19 @@ The procedure uses the OEM RSA keys previously selected for device provisioning.
 
 The same OEM Root key hierarchy must be used for generating the Secure Debug Certificate chain.
 
-
-
 ### 11.3. Generate the OEM Debug-Key Certificate
 
 The OEM Debug-Key Certificate establishes the first level of the Secure Debug authentication chain.
 
 The certificate is generated using:
 
-```bash
+```text
 am_cert_key_util.py
 ```
 
 Configuration file:
 
-```bash
+```text
 ./am_config/am_oem_dbg_key_cert.cfg
 ```
 
@@ -2677,12 +2342,10 @@ The generated files are:
 
 | File | Description |
 | --- | --- |
-| am_cert_key_util_output/debug_oem_key_cert.bin | Binary OEM Debug-Key Certificate |
-| am_cert_key_util_output/debug_oem_key_cert_Cert.txt | Text representation of the certificate |
+| `am_cert_key_util_output/debug_oem_key_cert.bin` | Binary OEM Debug-Key Certificate |
+| `am_cert_key_util_output/debug_oem_key_cert_Cert.txt` | Text representation of the certificate |
 
 The certificate authenticates the public key used for the next level of the Secure Debug hierarchy.
-
-
 
 ### 11.4. Generate the OEM Debug Enabler Certificate
 
@@ -2694,13 +2357,13 @@ The certificate must authorize the debugging capabilities required for the targe
 
 Configuration file:
 
-```bash
+```text
 ./am_config/am_oem_dbg_enabler_cert.cfg
 ```
 
 The utility is:
 
-```bash
+```text
 am_cert_dbg_enabler_util.py
 ```
 
@@ -2712,27 +2375,27 @@ python3 am_cert_dbg_enabler_util.py ./am_config/am_oem_dbg_enabler_cert.cfg
 
 The generated binary file is:
 
-```bash
+```text
 ./am_debug_cert_output/oem_dbg_cert_enabler_pkg.bin
 ```
 
 The Enabler Certificate incorporates the Debug-Key Certificate generated in Section 11.3.
 
-
-
 ### 11.5. Generate the Device-Specific OEM Debug Developer Certificate
 
-The OEM Debug Developer Certificate is the final certificate in the Secure Debug authentication chain. It contains the device-specific SOC-ID and the selected DCU debug permissions. The SOC-ID was obtained from the Secure Bootloader STATUS response in Section 10.3.6. It consists of eight 32-bit words, representing a 256-bit device identifier. The Developer Certificate configuration must use the SOC-ID of the target device, preserving the required word and byte ordering.
+The OEM Debug Developer Certificate is the final certificate in the Secure Debug authentication chain. It contains the device-specific SOC-ID and the selected DCU debug permissions. The SOC-ID was obtained from the Secure Bootloader STATUS response in Section 10.4.6. It consists of eight 32-bit words, representing a 256-bit device identifier.
+
+The Developer Certificate configuration must use the SOC-ID of the target device, preserving the required word and byte ordering.
 
 Configuration file:
 
-```bash
+```text
 ./am_config/am_oem_dbg_developer_cert.cfg
 ```
 
 The utility is:
 
-```bash
+```text
 am_cert_dbg_developer_util.py
 ```
 
@@ -2748,26 +2411,28 @@ The generated files are:
 
 | File | Description |
 | --- | --- |
-| am_debug_cert_output/oem_dbg_cert_developer_pkg.bin | Complete OEM Secure Debug Certificate package |
-| am_debug_cert_output/oemDeveloperCert.h | C header representation of the Developer Certificate |
+| `am_debug_cert_output/oem_dbg_cert_developer_pkg.bin` | Complete OEM Secure Debug Certificate package |
+| `am_debug_cert_output/oemDeveloperCert.h` | C header representation of the Developer Certificate |
 
-The binary package contains the certificate chain required by the device security subsystem. The Secure Debug Certificate is device-specific and must correspond to the SOC-ID of the target Apollo4 Plus.
+The binary package contains the certificate chain required by the device security subsystem.
 
-
+The Secure Debug Certificate is device-specific and must correspond to the SOC-ID of the target Apollo4 Plus.
 
 ### 11.6. Secure Debug Certificate Installation Through UART
 
-The Apollo4 Plus Secure Bootloader supports installation of an OEM Secure Debug Certificate through its UART wired update interface. This mechanism allows a device operating in Secure Enabled LCS to receive a device-specific Secure Debug Certificate without requiring an active SWD connection.
+The Apollo4 Plus Secure Bootloader supports installation of an OEM Secure Debug Certificate through its UART wired update interface.
 
-The procedure uses the OEM Debug Developer Certificate generated in the preceding sections. The certificate contains the complete Secure Debug Certificate chain and is associated with the target device SOC-ID. The Secure Debug Certificate will be installed in the dedicated MRAM region defined in Table 1.
+This mechanism allows a device operating in Secure Enabled LCS to receive a device-specific Secure Debug Certificate without requiring an active SWD connection.
 
+The procedure uses the OEM Debug Developer Certificate generated in the preceding sections. The certificate contains the complete Secure Debug Certificate chain and is associated with the target device SOC-ID.
 
+The Secure Debug Certificate will be installed in the dedicated MRAM region defined in Table 1.
 
 #### 11.6.1. Create the Secure Debug Wired Download Configuration
 
 The Secure Debug Certificate must be packaged into the wired download format supported by the Ambiq Secure Bootloader.
 
-The AmbiqSuite create_cust_image_blob.py utility is used to generate this package.
+The AmbiqSuite `create_cust_image_blob.py` utility is used to generate this package.
 
 Change to the provisioning working directory:
 
@@ -2791,8 +2456,8 @@ chip = apollo4b
 app_file = ./oem_tools_pkg/cert_utils/cert_gen_utils/am_debug_cert_output/oem_dbg_cert_developer_pkg.bin
 load_address = 0x001FC000
 
-enc_algo = 0x0
-auth_algo = 0x0
+enc_algo = 0x1
+auth_algo = 0x1
 kek_index = 0x80
 
 image_type = wired
@@ -2816,24 +2481,22 @@ The configuration parameters are described below.
 | Parameter | Value | Description |
 | --- | --- | --- |
 | chip | apollo4b | Apollo4 Plus image generation configuration |
-| app_file | oem_dbg_cert_developer_pkg.bin | Complete OEM Secure Debug Certificate package |
-| load_address | 0x001FC000 | Destination address in MRAM |
-| enc_algo | 0 | No additional wired transport encryption |
-| auth_algo | 0 | No additional wired transport RSA authentication |
-| kek_index | 0x80 | Key encryption key index; not used when encryption is disabled |
-| image_type | wired | Secure Bootloader wired download format |
+| `app_file` | `oem_dbg_cert_developer_pkg.bin` | Complete OEM Secure Debug Certificate package |
+| `load_address` | `0x001FC000` | Destination address in MRAM |
+| `enc_algo` | 1 | Wired transport encryption enabled |
+| `auth_algo` | 1 | Wired transport RSA authentication enabled |
+| `kek_index` | `0x80` | Key Encryption Key index; selects the first AES key in the OEM OTP key bank. |
+| `image_type` | wired | Secure Bootloader wired download format |
 | ota | 0 | Direct wired download without OTA staging |
-| sbl_ota | 0 | SBL firmware update disabled |
+| `sbl_ota` | 0 | SBL firmware update disabled |
 | certificate | None | No separate firmware Content Certificate |
-| output | debug_cert_wired.bin | Generated wired download package |
-| key_table | ./amota/keys.ini | Existing OEM cryptographic key configuration |
-| wired_chunk_size | 0x40000 | Maximum wired image chunk size, 256 KiB |
+| output | `debug_cert_wired.bin` | Generated wired download package |
+| `key_table` | `./amota/keys.ini` | Existing OEM cryptographic key configuration |
+| `wired_chunk_size` | `0x40000` | Maximum wired image chunk size, 256 KiB |
 
-The transport image does not use additional encryption or RSA authentication. The Secure Debug Certificate itself contains the cryptographic signatures required for certificate-chain authentication by the device security subsystem.
+The wired transport image is encrypted and authenticated in accordance with the security policy used in this guideline. The Secure Debug Certificate itself additionally contains the cryptographic signatures required for certificate-chain authentication by the device security subsystem.
 
-The existing keys.ini file is reused without modification.
-
-
+The existing `keys.ini` file is reused without modification.
 
 #### 11.6.2. Generate the Secure Debug Wired Package
 
@@ -2853,7 +2516,7 @@ The utility processes the complete Secure Debug Developer Certificate and genera
 
 The resulting file is:
 
-```bash
+```text
 ./amota/debug_cert_wired.bin
 ```
 
@@ -2873,15 +2536,13 @@ The generated file contains the Secure Debug Certificate and the wired download 
 
 The binary package is now ready for transfer through UART.
 
+#### 11.6.3. Install and Activate the Secure Debug Certificate Using UART Boot Override
 
-
-#### 11.6.3. Install the Certificate Using Boot Override UART
-
-Use the external USB-UART adapter is described in Chapter 10.
+Use the external USB-UART adapter as described in Chapter 10.4.
 
 The INFO0 configuration specifies a wired update timeout of 5000 ms.
 
-The debug certificate installation command must be be executed before this timeout expires.
+The debug certificate installation command must be executed before this timeout expires.
 
 Prepare the following command in the terminal, but do not execute it yet:
 
@@ -2893,67 +2554,98 @@ The command parameters are:
 
 | Parameter | Description |
 | --- | --- |
-| -b 115200 | UART communication speed |
-| /dev/ttyUSB0 | External USB-UART adapter |
-| -r 1 | Request POI reset after image download |
-| -o 0xFFFFFFFF | Skip OTA Descriptor transmission |
-| -f | Specifies the Secure Debug wired download package |
+| `-b 115200` | UART communication speed |
+| `/dev/ttyUSB0` | External USB-UART adapter |
+| `-r 1` | Request POI reset after image download |
+| `-o 0xFFFFFFFF` | Skip OTA Descriptor transmission |
+| `-f` | Specifies the Secure Debug wired download package |
 
 Perform the following sequence:
 
-1. Ensure that the USB-UART adapter is connected and the prepared UART command is ready in the
-
-Ubuntu terminal.
-
+1. Ensure that the USB-UART adapter is connected and the prepared UART command is ready in the Ubuntu terminal.
 2. Assert Boot Override by pulling GPIO18 LOW.
-
 3. Reset the Apollo4 Plus device while GPIO18 remains LOW.
-
 4. Immediately press Enter to execute the prepared UART command.
-
 5. Confirm that the Secure Bootloader responds to the HELLO request.
-
-6. Allow the utility to transfer the complete Secure Debug wired image and process the received
-
-acknowledgements.
+6. Allow the utility to transfer the complete Secure Debug wired image and process the received acknowledgements.
+7. Release GPIO18 to deactivate Boot Override.
+8. Perform a complete device reset or power cycle with GPIO18 inactive.
+9. Allow the device to complete its normal initialization.
 
 The expected communication begins with:
 
 ```text
 Connecting with Apollo4 over serial port /dev/ttyUSB0...
-
 Sending Hello.
 Received response for Hello
 Received Status
+length =  0x88
+version =  0x56a80000
+Max Storage =  0x4fe30
+Status =  0x91ee32b7
+State =  0xa
+chipId0 =  0x5753dc06
+chipId1 =  0xc459aa8b
+SDCert =  0x1fc000
+Resv =  0x0
+SOCId =
+0xce585447
+0xb9486544
+0x4c9e7f5b
+0x947db39a
+0x2bbd2d73
+0x1e01101b
+0xa2c74272
+0x96288af6
+AMInfo =
+0x0
+0x222002a0
+0x49040000
+0x509
+0x8000
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+Found 1 segments with max size 0xBD8.
+Sending Update Command.
+number of updates needed =  1
+Sending block of size  0xbd8  from  0x0  to  0xbd8
+0x0  to  0xbd8
+Sending Data Packet of length  3032
+0xd8 0xb
+Sending Reset Command.
+Done.
 ```
 
-After the STATUS response, the utility transmits the wired image using the Secure Bootloader update protocol. The transfer consists of an UPDATE command followed by DATA messages containing the prepared image. The Secure Bootloader acknowledges successfully received messages and processes the wired image according to the programmed device security policy. After completing the download, the utility sends the reset command selected by -r 1.
+After receiving the STATUS response, the utility transmits the wired image using the Secure Bootloader update protocol. The transfer consists of an UPDATE command followed by DATA messages containing the prepared image.
+
+The Secure Bootloader acknowledges successfully received messages and processes the wired image according to the programmed device security policy.
+
+The `-r` parameter controls the reset operation requested by the UART utility after image download.
+
+| Parameter | Operation |
+| --- | --- |
+| `-r 0` | No reset command sent after image download |
+| `-r 1` | Power-On Initialization (POI) reset |
+| `-r 2` | Power-On Reset (POR) |
 
 A successful transmission must finish without NACK responses, communication timeouts, or other reported errors.
 
+During normal device initialization, the device security subsystem evaluates the installed Secure Debug Certificate and applies the authorized Debug Control Unit (DCU) permissions. The resulting debug access is determined by the certificate chain, device-specific SOC-ID, and configured DCU masks.
 
-> [!NOTE]
-> **Important:** Successful UART transmission confirms that the wired download operation completed. Activation of the requested Secure Debug permissions must be verified separately after reset.
+**Important**: Successful UART transmission confirms completion of the wired download operation but does not confirm activation of the requested Secure Debug permissions. The resulting debug access must be verified separately.
 
+#### 11.6.4. Verify Debug Access
 
-
-#### 11.6.4. Activate the Secure Debug Certificate
-
-The installed Secure Debug Certificate is evaluated during device initialization.
-
-After completing the UART download:
-
-1. Release GPIO18 to deactivate Boot Override.
-
-2. Perform a complete device reset or power cycle with GPIO18 inactive.
-
-3. Allow the device to complete its normal initialization.
-
-The device security subsystem processes the installed Secure Debug Certificate and applies the authorized Debug Control Unit (DCU) permissions.
-
-The resulting debug access is determined by the certificate chain, device-specific SOC-ID, and configured DCU masks.
-
-#### 11.6.5. Verify Debug Access
+To independently verify the operation of the Secure Debug Certificate, ensure that the customer application does not enable debug access through the DCU. Laboratory validation was performed with the application removed from MRAM, eliminating application-dependent debug authorization.
 
 Connect the SEGGER J-Link debugger to the Apollo4 Plus evaluation board through SWD.
 
@@ -2975,125 +2667,225 @@ The Secure Debug Certificate installation does not modify the existing OEM Root,
 
 The ability to read individual MRAM regions depends on the effective device protection configuration.
 
-#### 11.6.6. Removing the Secure Debug Certificate Using J-Link
+## 12. Removing the Secure Debug Certificate
 
-The installed Secure Debug Certificate can be removed by erasing its dedicated 16 KB MRAM region using SEGGER J-Link Commander.
+The installed Secure Debug Certificate can be removed by overwriting its dedicated MRAM region with 0xFF using the UART Wired Download functionality provided by the Ambiq Secure Bootloader (SBL).
 
-This operation requires an active SWD connection with sufficient memory access permissions.
+This procedure does not require an active SWD connection or an application-level debugger enable mechanism.
 
-Open an Ubuntu terminal and execute:
+### 12.1. Select the Working Directory
+
+With the Python virtual environment activated, execute:
 
 ```bash
-JLinkExe -device AMAP42KP-KBR -if SWD -speed 4000 -autoconnect 1
+cd ~/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov
 ```
 
-Erase the Secure Debug Certificate: At the J-Link Commander prompt, execute:
+### 12.2. Generate a Blank Secure Debug Certificate Image
+
+The MRAM region reserved for the Secure Debug Certificate in this guideline is defined as follows:
+
+| Parameter | Value |
+| --- | --- |
+| Start address | `0x001FC000` |
+| End address | `0x001FFFFF` |
+| Region size | 0x4000 (16 KiB) |
+| Blank data value | `0xFF` |
+
+Generate a binary file containing 16,384 bytes of 0xFF:
 
 ```bash
-erase 0x001FC000 0x001FFFFF noreset
+python3 -c "from pathlib import Path; Path('./amota/blank_cert_16k.bin').write_bytes(b'\xff'*0x4000)"
 ```
 
-The command erases the 16 KB MRAM region reserved for the Secure Debug Certificate without initiating a reset before the erase operation.
-
-#### Verify the Erased Memory
-
-Read the beginning of the certificate region:
+Verify the generated file size:
 
 ```bash
-mem32 0x001FC000 8
+stat -c '%n: %s bytes' ./amota/blank_cert_16k.bin
 ```
 
 Expected result:
 
 ```text
-001FC000 = FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
-001FC010 = FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+./amota/blank_cert_16k.bin: 16384 bytes
 ```
 
-This confirms that the first 32 bytes contain the erased value. The erase operation must also report successful completion for the entire selected region.
+This binary file represents the desired contents of the entire Secure Debug Certificate region after removal.
 
-#### Alternative Method — Overwriting the Secure Debug Certificate with 0xFF
+### 12.3. Prepare the Wired Download Configuration
 
-As an alternative to the J-Link erase command, the Secure Debug Certificate can be removed by overwriting its dedicated 16 KB MRAM region with 0xFF bytes.
-
-**Step 1 — Generate a Blank 16 KB Binary File**
-
-In the Ubuntu terminal, change to the provisioning working directory:
+Create a new configuration file based on the previously used Secure Debug Certificate installation configuration:
 
 ```bash
-cd "$HOME/AmbiqSuite_R4.5.0/tools/apollo4b_scripts_prov"
+cp ./amota/wired_debug_cert.ini ./amota/wired_blank_cert.ini
 ```
 
-Generate a binary file containing 16,384 bytes of 0xFF:
+Open the configuration file:
 
 ```bash
-python3 -c 'from pathlib import Path; Path("blank_cert_16k.bin").write_bytes(b"\xFF" * 16384)'
+nano ./amota/wired_blank_cert.ini
 ```
 
-Verify the file size:
+Modify or verify the following three parameters:
+
+```ini
+app_file = ./amota/blank_cert_16k.bin
+load_address = 0x001FC000
+output = ./amota/blank_cert_wired.bin
+```
+
+All other configuration parameters must remain unchanged, including the authentication and encryption settings.
+
+The original Secure Debug Certificate installation configuration and its generated binary image must be retained for subsequent restoration of authorized debug access.
+
+**IMPORTANT:** The destination address and image size must correspond to the MRAM region reserved for the Secure Debug Certificate. The operation must not overwrite the OEM Root, Key, or Content Certificates, the certificate chain pointer table, or the application firmware.
+
+### 12.4. Generate the Wired Download Image
+
+Execute the original AmbiqSuite utility:
 
 ```bash
-stat -c '%n: %s bytes' ./blank_cert_16k.bin
+python3 create_cust_image_blob.py -c ./amota/wired_blank_cert.ini
 ```
 
-Expected result:
+Expected output file:
+
+```text
+./amota/blank_cert_wired.bin
+```
+
+Verify the generated image size:
 
 ```bash
-./blank_cert_16k.bin: 16384 bytes
+stat -c '%n: %s bytes' ./amota/blank_cert_wired.bin
 ```
 
-**Step 2 — Overwrite the Secure Debug Certificate**
+For the configuration validated in this guideline, the expected result is:
 
-With an active J-Link SWD connection, execute the following command in J-Link Commander:
+```text
+./amota/blank_cert_wired.bin: 16848 bytes
+```
+
+The generated Wired Download image consists of the 16 KiB blank binary image and 464 bytes of transport and cryptographic overhead.
+
+### 12.5. Remove the Secure Debug Certificate Using Boot Override UART
+
+Prepare the device for UART Wired Download:
+
+1. Terminate any active J-Link session.
+2. Ensure that the application-level debugger enable mechanism is inactive.
+3. Activate Boot Override by pulling GPIO18 LOW.
+4. Reset the device.
+5. Execute the following command within the configured 5-second Wired Download timeout:
 
 ```bash
-loadbin ./blank_cert_16k.bin 0x001FC000 noreset
+python3 uart_wired_update.py -b 115200 /dev/ttyUSB0 -r 0 -o 0xFFFFFFFF -f ./amota/blank_cert_wired.bin
 ```
 
-This operation overwrites the entire Secure Debug Certificate region at 0x001FC000–0x001FFFFF without resetting the MCU before programming.
+The SBL receives the Wired Download image and overwrites the Secure Debug Certificate region with the supplied blank data.
 
-**Step 3 — Verify the Programmed MRAM Contents**
+The `-r 0` parameter prevents the host utility from issuing an automatic reset command after completing the download.
 
-Execute:
+The transfer must complete without NACK responses, communication timeouts, or other reported errors.
+
+Expected output from a successful transmission:
+
+```text
+Connecting with Apollo4 over serial port /dev/ttyUSB0...
+Sending Hello.
+Received response for Hello
+Received Status
+length =  0x88
+version =  0x56a80000
+Max Storage =  0x4fe30
+Status =  0x91ee32b7
+State =  0xa
+chipId0 =  0x5753dc06
+chipId1 =  0xc459aa8b
+SDCert =  0x1fc000
+Resv =  0x0
+SOCId =
+0xce585447
+0xb9486544
+0x4c9e7f5b
+0x947db39a
+0x2bbd2d73
+0x1e01101b
+0xa2c74272
+0x96288af6
+AMInfo =
+0x0
+0x222002a0
+0x49040000
+0x509
+0x8000
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+0xffffffff
+Found 1 segments with max size 0x41D0.
+Sending Update Command.
+number of updates needed =  1
+Sending block of size  0x41d0  from  0x0  to  0x41d0
+0x0  to  0x1ff4
+Sending Data Packet of length  8180
+0xd0 0x41
+0x1ff4  to  0x3fe8
+Sending Data Packet of length  8180
+0x4c 0x2e
+0x3fe8  to  0x41d0
+Sending Data Packet of length  488
+0xf4 0x85
+Done.
+```
+
+Successful completion of the Wired Download confirms that the SBL has acknowledged the transmitted image.
+
+**IMPORTANT:**  During laboratory validation on Apollo4 Plus Rev C0, SWD access became unavailable following successful Secure Debug Certificate removal and a complete device power cycle. The test was performed without a customer application in MRAM. Consequently, an active Secure Debug session or continued availability of the SWD interface must not be assumed after removing the Secure Debug Certificate.
+
+### 12.6. Deactivate Secure Debug
+
+A complete device power cycle is nevertheless recommended to verify that debug access remains disabled following normal device initialization. After completing the Wired Download:
+
+1. Release GPIO18 to deactivate Boot Override.
+2. Perform a complete device power cycle.
+3. Allow the device to complete its normal Secure Boot sequence.
+
+During device initialization, the Secure BootROM (SBR) no longer has a valid Secure Debug Certificate at the configured MRAM address.
+
+The effective debug permissions are consequently determined by the device Life Cycle State and the provisioned security policy, without the overrides previously authorized by the Secure Debug Certificate.
+
+### 12.7. Verify Secure Debug Deactivation
+
+To independently verify the operation of the Secure Debug Certificate, ensure that the customer application does not enable debug access through the DCU. Laboratory validation was performed with the application removed from MRAM, eliminating application-dependent debug authorization.
+
+Attempt to establish a new SWD connection using SEGGER J-Link:
 
 ```bash
-verifybin ./blank_cert_16k.bin 0x001FC000
+JLinkExe -device AMAP42KP-KBR -if SWD -speed 4000 -autoconnect 1
 ```
 
-Expected result:
+For the security configuration established in this guideline, the expected result is:
 
-```bash
-Reading 16384 bytes data from target memory @ 0x001FC000.
-Verify successful.
+```text
+Failed to attach to CPU. Trying connect under reset.
+Error occurred: Could not connect to the target device.
 ```
 
-The verifybin command compares all 16,384 bytes against the generated binary file, confirming that the entire Secure Debug Certificate region contains 0xFF.
+The inability to establish an SWD connection, under otherwise unchanged and previously verified connection conditions, provides functional confirmation that the previously authorized Secure Debug access is no longer available.
 
-> [!NOTE]
-> **Important:** Removing the Secure Debug Certificate may cause SWD/SWO access to become unavailable after the next reset or power cycle. Restoring debug access may require installing a new valid, device-specific Secure Debug Certificate through the UART Boot Override interface.
-
-After reset, SWD/SWO access may become unavailable again according to the device security policy. A new valid Secure Debug Certificate may be required to restore debugging capabilities.
-
-#### Secure Debug Certificate Installation and Recovery
-
-On Apollo4 Plus, Secure Debug Certificate installation operates independently of the OEM certificate chain used for Secure Boot.
-
-The OEM Root, Key, and Content Certificates stored in MRAM are not required for Secure Debug Certificate installation or authentication. Secure Debug uses its own certificate chain (Debug-Key → Debug Enabler → Debug Developer), authenticated against the OEM Root of Trust provisioned in OTP.
-
-A valid, device-specific Secure Debug Certificate can be installed through the SBL UART Boot Override interface, even when all three OEM Secure Boot certificates and the previously installed Secure Debug Certificate have been erased.
-
-Following installation and reset, the authorized DCU permissions are restored, allowing SWD access in Secure LCS.
-
-Secure Debug recovery remains available even when Secure Boot firmware validation fails because the OEM certificate chain is missing or invalid.
-
-
-
-
-## References
+## 13. References
 
 The following official Ambiq documentation and software resources provide technical background for the security architecture, OEM provisioning, Secure Boot, firmware update mechanisms, and debugging features discussed in this guide.
 
-**[1] Apollo4 Family OEM Provisioning, Update, and Tools User's Guide**
+**\[1\] Apollo4 Family OEM Provisioning, Update, and Tools User's Guide**
 
 Ambiq Micro, Document A-SOCAP4-UGGA01EN, Revision 1.6, July 2023.
 
@@ -3101,7 +2893,7 @@ Describes OEM security asset generation, provisioning tools, certificate chains,
 
 [Ambiq Content Portal — View Document](https://contentportal.ambiq.com/documents/20123/387772/Apollo4-Family-OEM-Provisioning-Update-and-Tools-Users-Guide.pdf)
 
-**[2] Apollo4 Family Secure Update User's Guide**
+**\[2\] Apollo4 Family Secure Update User's Guide**
 
 Ambiq Micro, Document A-SOCAP4-UGGA02EN, Revision 1.4, July 2023.
 
@@ -3109,7 +2901,7 @@ Describes secure firmware update mechanisms, OTA image formats, authentication, 
 
 [Ambiq Content Portal — View Document](https://contentportal.ambiq.com/documents/20123/387772/Apollo4-Family-Secure-Update-Users-Guide.pdf)
 
-**[3] Apollo4 Family Security User's Guide**
+**\[3\] Apollo4 Family Security User's Guide**
 
 Ambiq Micro, Document A-SOCAP4-UGGA05EN, Revision 1.3.
 
@@ -3117,7 +2909,7 @@ Provides reference information on the Apollo4 security architecture, lifecycle s
 
 [Ambiq Content Portal — View Document](https://contentportal.ambiq.com/documents/20123/387772/Apollo4-Family-Security-Users-Guide.pdf)
 
-**[4] Apollo4 Family Feature Support Restrictions Guide**
+**\[4\] Apollo4 Family Feature Support Restrictions Guide**
 
 Ambiq Micro, Document FR-A4-4p0, Revision 4.0, July 2023.
 
@@ -3125,7 +2917,7 @@ Defines officially supported functionality and feature restrictions across the A
 
 [Ambiq Content Portal — View Document](https://contentportal.ambiq.com/documents/20123/387742/Apollo4-Family-Feature-Support-Restrictions-Guide.pdf)
 
-**[5] AmbiqSuite SDK R4.5.0**
+**\[5\] AmbiqSuite SDK R4.5.0**
 
 Ambiq Micro, Apollo4 Family Software Development Kit.
 
@@ -3133,16 +2925,11 @@ Provides the HAL, device headers, firmware examples, OEM provisioning utilities,
 
 [Ambiq Content Portal — AmbiqSuite SDK R4.5.0](https://contentportal.ambiq.com/documents/20123/387817/AmbiqSuite-R4-5-0.zip)
 
----
-
 **Note:** The references above are provided for technical background and further reading. The provisioning workflow, consolidated J-Link procedure, and laboratory validation presented in this guide represent the author's independent engineering work.
 
 All referenced materials remain the property of their respective owners. Access to certain Ambiq resources may require registration or acceptance of the applicable license terms.
 
-
-
-
-## Appendix: J-Link Utilities
+## 14. Appendix: J-Link Utilities
 
 SWO console version start:
 
@@ -3161,3 +2948,199 @@ SWD start:
 ```bash
 JLinkExe -device AMAP42KP-KBR -if SWD -speed 4000 -autoconnect 1
 ```
+
+## 15. Appendix B – UART Communication Troubleshooting
+
+This appendix provides diagnostic procedures for resolving common UART communication problems encountered during Apollo4 OEM provisioning, Secure Debug Certificate installation, and wired firmware update operations.
+
+Perform the following checks before attempting to initiate UART communication with the Secure Bootloader.
+
+### 15.1. Verify USB-UART Port Availability
+
+Verify that the USB-UART adapter is recognized by Ubuntu and that the corresponding serial device exists:
+
+```bash
+ls -l /dev/ttyUSB0
+```
+
+Example output:
+
+```text
+crw-rw---- 1 root dialout 188, 0 ... /dev/ttyUSB0
+```
+
+This output confirms that the serial device exists and is assigned to the dialout group.
+
+If the specified device does not exist, check the available serial devices:
+
+```bash
+ls -l /dev/ttyUSB* /dev/ttyACM*
+```
+
+The operating system may assign a different device name, such as
+
+```text
+/dev/ttyUSB1 or /dev/ttyACM0.
+```
+
+Use the actual device name in all subsequent UART commands.
+
+### 15.2. Verify USB Adapter Detection
+
+If no corresponding serial device is available, verify that Ubuntu detects the USB-UART adapter:
+
+```bash
+lsusb
+```
+
+Additional diagnostic information can be obtained from the kernel messages:
+
+```bash
+sudo dmesg | tail -n 30
+```
+
+If Ubuntu is running inside a virtual machine, verify that the USB-UART adapter is attached to the guest operating system rather than the host operating system.
+
+For VirtualBox, check the USB device assignment using:
+
+**Devices → USB**
+
+Select the corresponding USB-UART adapter and repeat the port availability check.
+
+### 15.3. Verify User Permissions
+
+Check the groups assigned to the current user session:
+
+```bash
+groups
+```
+
+The output should include the `dialout` group.
+
+Example output:
+
+```text
+username adm cdrom sudo dip plugdev dialout
+```
+
+If the `dialout` group is missing, add the current user to this group:
+
+```bash
+sudo usermod -aG dialout "$USER"
+```
+
+Log out of Ubuntu and log back in to apply the updated group membership.
+
+Verify the group membership again:
+
+```bash
+groups
+```
+
+**Note:** Activating or reactivating the Python virtual environment does not refresh the user's Linux group membership.
+
+### 15.4. Verify Python Serial Port Access
+
+Activate the Python virtual environment:
+
+```bash
+source "$HOME/apollo4-env/bin/activate"
+```
+
+Verify that the `pySerial` module is available:
+
+```bash
+python3 -c "import serial; print(serial.__version__)"
+```
+
+Next, verify that Python can successfully open the serial port at the required communication speed:
+
+```bash
+python3 -c "import serial; s=serial.Serial('/dev/ttyUSB0',115200,timeout=1); print('PASS: UART port accessible'); s.close()"
+```
+
+Expected output:
+
+```text
+PASS: UART port accessible
+```
+
+This result confirms that Python, running within the configured virtual environment, can successfully open and close the specified serial port.
+
+If a Permission denied error is reported, verify the user permissions as described in Section 15.3.
+
+If a ModuleNotFoundError related to the serial module is reported, verify the Python virtual environment configuration and the pySerial installation.
+
+**Important:** Successful completion of this test confirms access to the serial port. It does not confirm physical UART connectivity or successful communication with the Apollo4 Secure Bootloader.
+
+Perform this test before asserting Boot Override and resetting the target device.
+
+### 15.5. Verify That the Serial Port Is Not in Use
+
+Another application or system service may already be using the serial port.
+
+Check whether any process is accessing the port:
+
+```bash
+sudo fuser -v /dev/ttyUSB0
+```
+
+If a process is listed, identify it and close the corresponding application before proceeding.
+
+Typical sources of serial port conflicts include terminal emulators, other provisioning utilities, serial monitoring applications, and background services such as ModemManager.
+
+Ensure that the serial port is available exclusively to the UART provisioning utility during the wired update operation.
+
+### 15.6. Verify Physical UART Connectivity
+
+If the serial port is accessible but communication with the target device cannot be established, verify the following hardware connections:
+
+- USB-UART adapter TX connected to the Apollo4 UART RX.
+- USB-UART adapter RX connected to the Apollo4 UART TX.
+- Common ground connection between the USB-UART adapter and the target device.
+- UART logic voltage levels compatible with the target device I/O supply voltage.
+- Correct UART interface and GPIO assignments.
+- Target device correctly powered.
+
+Verify that the USB-UART adapter uses compatible logic-level signalling rather than conventional RS-232 voltage levels.
+
+### 15.7. Verify Boot Override and UART Communication Timing
+
+The INFO0 configuration used in this guide specifies a wired update timeout of 5000 ms.
+
+To initiate communication with the Secure Bootloader:
+
+1. Prepare the required UART command in the Ubuntu terminal.
+2. Assert Boot Override by pulling GPIO18 LOW.
+3. Reset the Apollo4 device while GPIO18 remains LOW.
+4. Immediately execute the prepared UART command.
+5. Verify that the Secure Bootloader responds to the HELLO request.
+
+If the timeout expires before communication is established, repeat the Boot Override and reset sequence.
+
+The expected initial communication is:
+
+```text
+Connecting with Apollo4 over serial port /dev/ttyUSB0...
+Sending Hello.
+Received response for Hello
+Received Status
+```
+
+Successful reception of the HELLO response confirms that UART communication with the Secure Bootloader has been established.
+
+### 15.8. Troubleshooting Summary
+
+| Symptom | Potential Cause | Recommended Action |
+| --- | --- | --- |
+| Serial device does not exist | USB adapter not detected or incorrect device name | Verify USB detection and available serial devices |
+| USB adapter visible on host but not in Ubuntu | Incorrect virtual machine USB assignment | Attach the USB adapter to the guest operating system |
+| Permission denied | Missing serial port access permissions | Verify dialout group membership |
+| ModuleNotFoundError: No module named 'serial' | Missing pySerial module or incorrect Python environment | Verify virtual environment and pySerial installation |
+| Device or resource busy | Serial port used by another process | Identify and close the conflicting application |
+| Python serial port test passes, but no HELLO response is received | Incorrect UART wiring, logic voltage levels, Boot Override configuration, communication settings, or expired timeout | Verify hardware connections and repeat the Boot Override sequence |
+| HELLO response received, but subsequent communication fails | Wired update protocol error, communication integrity problem, or device-side rejection | Examine the reported error and communication log |
+| NACK response received | Secure Bootloader rejected a command or data | Record the exact NACK code and investigate the corresponding error |
+| Certificate download succeeds, but debug access remains unavailable | Certificate processing or Secure Debug authorization issue | Verify certificate validity, SOC-ID, DCU masks, and device initialization |
+
+**Important:** UART port accessibility, successful HELLO communication, successful wired image transmission, and activation of Secure Debug permissions represent separate verification stages. Successful completion of one stage does not guarantee successful completion of the subsequent stages.
