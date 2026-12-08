@@ -8,8 +8,8 @@ An independent, laboratory-verified technical guide to OEM provisioning, Secure 
 
 | Item | Details |
 | --- | --- |
-| Document version | 1.6 |
-| Document date | November 6, 2026 |
+| Document version | 1.7 |
+| Document date | December 8, 2026 |
 | Author | Mariusz Łacina |
 | Target device | Apollo4 Plus |
 | AmbiqSuite SDK | R4.5.0 |
